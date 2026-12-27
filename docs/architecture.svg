@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900" width="1280" height="900" font-family="-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Kiến trúc dự án Aodai</title>
+<desc id="d">Request từ frontend đi qua Spring Security, tới các tính năng, rồi qua Spring Data JPA xuống PostgreSQL. Phần đăng nhập và thanh toán dùng Strategy pattern để gọi dịch vụ ngoài.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1280" height="900" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1.5"/>
+<rect x="230" y="120" width="820" height="722" rx="16" fill="#F0F9FF" stroke="#7DD3FC" stroke-width="1.5"/>
+<text x="250" y="146" font-size="13" font-weight="600" fill="#0369A1" text-anchor="start">Docker Compose · mạng aodai-network</text>
+<rect x="250" y="160" width="780" height="522" rx="14" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+<text x="270" y="187" font-size="16" font-weight="700" fill="#334155" text-anchor="start">aodai-server</text>
+<text x="270" y="206" font-size="12" font-weight="400" fill="#475569" text-anchor="start">Spring Boot 3.5 · Java 21</text>
+<rect x="500" y="20" width="280" height="58" rx="10" fill="#334155" stroke="none" stroke-width="1.5"/>
+<text x="640.0" y="45.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="268">Frontend / Postman</text>
+<text x="640.0" y="64.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="268">gửi request kèm JWT</text>
+<line x1="640" y1="78" x2="640" y2="216" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="652" y="104" font-size="12" font-weight="400" fill="#475569" text-anchor="start">HTTP, cổng 8089</text>
+<rect x="270" y="218" width="740" height="54" rx="10" fill="#BE123C" stroke="none" stroke-width="1.5"/>
+<text x="640.0" y="241.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="728">Spring Security</text>
+<text x="640.0" y="260.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="728">CORS · kiểm tra JWT và token đã đăng xuất · phân quyền khách / admin</text>
+<line x1="640" y1="272" x2="640" y2="298" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="270" y="300" width="740" height="112" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="640" y="321" font-size="12.5" font-weight="600" fill="#1E40AF" text-anchor="middle">Tính năng: mỗi phần gồm controller, service, repository, domain</text>
+<rect x="280.0" y="334" width="95" height="64" rx="10" fill="#2563EB" stroke="none" stroke-width="1.5"/>
+<text x="327.5" y="362.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="83">auth</text>
+<text x="327.5" y="381.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="83">Đăng nhập</text>
+<rect x="384.2" y="334" width="95" height="64" rx="10" fill="#2563EB" stroke="none" stroke-width="1.5"/>
+<text x="431.7" y="362.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="83">user</text>
+<text x="431.7" y="381.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="83">Tài khoản</text>
+<rect x="488.3" y="334" width="95" height="64" rx="10" fill="#2563EB" stroke="none" stroke-width="1.5"/>
+<text x="535.8" y="362.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="83">product</text>
+<text x="535.8" y="381.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="83">Sản phẩm</text>
+<rect x="592.5" y="334" width="95" height="64" rx="10" fill="#2563EB" stroke="none" stroke-width="1.5"/>
+<text x="640.0" y="362.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="83">cart</text>
+<text x="640.0" y="381.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="83">Giỏ hàng</text>
+<rect x="696.7" y="334" width="95" height="64" rx="10" fill="#2563EB" stroke="none" stroke-width="1.5"/>
+<text x="744.2" y="362.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="83">order</text>
+<text x="744.2" y="381.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="83">Đơn hàng</text>
+<rect x="800.8" y="334" width="95" height="64" rx="10" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="848.3" y="362.0" font-size="15" font-weight="600" fill="#2563EB" text-anchor="middle" data-max="83">shipment</text>
+<text x="848.3" y="381.0" font-size="12" font-weight="400" fill="#2563EB" text-anchor="middle" data-max="83">Vận chuyển</text>
+<rect x="905.0" y="334" width="95" height="64" rx="10" fill="#2563EB" stroke="none" stroke-width="1.5"/>
+<text x="952.5" y="362.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="83">payment</text>
+<text x="952.5" y="381.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="83">Thanh toán</text>
+<line x1="327.5" y1="398" x2="327.5" y2="446" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="952.5" y1="398" x2="952.5" y2="446" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="270" y="448" width="360" height="122" rx="12" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+<text x="284" y="471" font-size="14" font-weight="700" fill="#5B21B6" text-anchor="start">AuthStrategy</text>
+<text x="616" y="471" font-size="12" font-weight="400" fill="#5B21B6" text-anchor="end">chọn theo bước đăng nhập</text>
+<rect x="650" y="448" width="360" height="122" rx="12" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+<text x="664" y="471" font-size="14" font-weight="700" fill="#5B21B6" text-anchor="start">PaymentGatewayHandler</text>
+<text x="996" y="471" font-size="12" font-weight="400" fill="#5B21B6" text-anchor="end">chọn theo phương thức</text>
+<rect x="284" y="484" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
+<text x="365.0" y="505.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">PasswordAuthStrategy</text>
+<rect x="454" y="484" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
+<text x="535.0" y="505.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">MfaSelectionStrategy</text>
+<rect x="284" y="526" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
+<text x="365.0" y="547.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">MfaVerificationStrategy</text>
+<rect x="664" y="484" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
+<text x="745.0" y="505.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">CodHandler</text>
+<rect x="834" y="484" width="162" height="32" rx="10" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="915.0" y="505.0" font-size="12.5" font-weight="600" fill="#7C3AED" text-anchor="middle" data-max="150">BankTransferHandler</text>
+<rect x="664" y="526" width="162" height="32" rx="10" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="745.0" y="547.0" font-size="12.5" font-weight="600" fill="#7C3AED" text-anchor="middle" data-max="150">VnPayHandler</text>
+<rect x="834" y="526" width="162" height="32" rx="10" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="915.0" y="547.0" font-size="12.5" font-weight="600" fill="#7C3AED" text-anchor="middle" data-max="150">MomoHandler</text>
+<line x1="640" y1="412" x2="640" y2="602" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="270" y="604" width="420" height="62" rx="10" fill="#15803D" stroke="none" stroke-width="1.5"/>
+<text x="480.0" y="631.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="408">Spring Data JPA</text>
+<text x="480.0" y="650.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="408">repository · Flyway tạo và nâng cấp bảng</text>
+<rect x="710" y="604" width="300" height="62" rx="10" fill="#0F766E" stroke="none" stroke-width="1.5"/>
+<text x="860.0" y="631.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="288">core</text>
+<text x="860.0" y="650.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="288">xử lý lỗi · cấu hình · upload ảnh</text>
+<line x1="480" y1="666" x2="480" y2="738" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="270" y="740" width="420" height="80" rx="10" fill="#15803D" stroke="none" stroke-width="1.5"/>
+<text x="480.0" y="776.0" font-size="16" font-weight="600" fill="#fff" text-anchor="middle" data-max="408">aodai-db</text>
+<text x="480.0" y="795.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="408">PostgreSQL 17 · cổng 5432</text>
+<line x1="690" y1="780" x2="768" y2="780" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="770" y="752" width="240" height="56" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+<text x="890" y="776" font-size="14" font-weight="600" fill="#166534" text-anchor="middle">aodai-db-data</text>
+<text x="890" y="795" font-size="12" font-weight="400" fill="#166534" text-anchor="middle">volume lưu dữ liệu</text>
+<text x="105" y="436" font-size="13" font-weight="600" fill="#C2410C" text-anchor="middle">Gửi mã OTP</text>
+<rect x="20" y="448" width="170" height="54" rx="10" fill="#C2410C" stroke="none" stroke-width="1.5"/>
+<text x="105.0" y="471.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="158">Gmail SMTP</text>
+<text x="105.0" y="490.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="158">qua email</text>
+<rect x="20" y="516" width="170" height="54" rx="10" fill="#C2410C" stroke="none" stroke-width="1.5"/>
+<text x="105.0" y="539.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="158">Twilio</text>
+<text x="105.0" y="558.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="158">qua SMS</text>
+<line x1="270" y1="475" x2="192" y2="475" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<line x1="270" y1="543" x2="192" y2="543" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<text x="1175" y="436" font-size="13" font-weight="600" fill="#C2410C" text-anchor="middle">Cổng thanh toán</text>
+<rect x="1090" y="448" width="170" height="36" rx="10" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1175.0" y="471.0" font-size="14" font-weight="600" fill="#C2410C" text-anchor="middle" data-max="158">VietQR</text>
+<line x1="1010" y1="466" x2="1088" y2="466" stroke="#475569" stroke-width="2" marker-end="url(#a)" stroke-dasharray="6 4"/>
+<rect x="1090" y="491" width="170" height="36" rx="10" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1175.0" y="514.0" font-size="14" font-weight="600" fill="#C2410C" text-anchor="middle" data-max="158">VNPay</text>
+<line x1="1010" y1="509" x2="1088" y2="509" stroke="#475569" stroke-width="2" marker-end="url(#a)" stroke-dasharray="6 4"/>
+<rect x="1090" y="534" width="170" height="36" rx="10" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1175.0" y="557.0" font-size="14" font-weight="600" fill="#C2410C" text-anchor="middle" data-max="158">MoMo</text>
+<line x1="1010" y1="552" x2="1088" y2="552" stroke="#475569" stroke-width="2" marker-end="url(#a)" stroke-dasharray="6 4"/>
+<rect x="1090" y="604" width="170" height="62" rx="10" fill="#C2410C" stroke="none" stroke-width="1.5"/>
+<text x="1175.0" y="631.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="158">AWS S3</text>
+<text x="1175.0" y="650.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="158">ảnh sản phẩm</text>
+<line x1="1010" y1="635" x2="1088" y2="635" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="510" y="862" width="26" height="16" rx="4" fill="#64748B" stroke="none" stroke-width="1.5"/>
+<text x="544" y="875" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start">Đã có</text>
+<rect x="600" y="862" width="26" height="16" rx="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="634" y="875" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start">Đang phát triển</text>
+</svg>

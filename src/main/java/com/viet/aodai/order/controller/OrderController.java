@@ -15,7 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -32,11 +32,11 @@ public class OrderController {
      */
     @PostMapping("/from-cart")
     public ResponseEntity<ApiResponse<OrderResponse>> createOrderFromCart(
-            @AuthenticationPrincipal UserDetails userDetails,  // Lấy từ JWT
+            @AuthenticationPrincipal Jwt jwt,  // Lấy từ JWT
             @Valid @RequestBody OrderRequest orderRequest,     // Add @Valid
             @RequestParam(required = false) String returnUrl   // Add @RequestParam
     ) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+        UUID userId = UUID.fromString(jwt.getSubject());
 
         OrderResponse response = orderService.createOrderFromCart(
                 userId,
@@ -54,11 +54,11 @@ public class OrderController {
      */
     @PostMapping("/direct")
     public ResponseEntity<ApiResponse<OrderResponse>> createDirectOrder(
-            @AuthenticationPrincipal UserDetails userDetails,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody DirectOrderRequest request,
             @RequestParam(required = false) String returnUrl
     ) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+        UUID userId = UUID.fromString(jwt.getSubject());
 
         OrderResponse response = orderService.createDirectOrder(
                 userId,
@@ -76,12 +76,12 @@ public class OrderController {
      */
     @PostMapping("/{sourceOrderId}/reorder")
     public ResponseEntity<ApiResponse<OrderResponse>> reOrder(
-            @AuthenticationPrincipal UserDetails userDetails,
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long sourceOrderId,
             @RequestParam(required = false) String returnUrl,
             @RequestParam PaymentMethod paymentMethod
     ) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+        UUID userId = UUID.fromString(jwt.getSubject());
 
         OrderResponse response = orderService.reOrder(
                 userId,
@@ -119,11 +119,11 @@ public class OrderController {
      */
     @PatchMapping("/{orderId}/cancel")
     public ResponseEntity<ApiResponse<Void>> cancelOrder(
-            @AuthenticationPrincipal UserDetails userDetails,
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long orderId,
             @RequestParam(required = false) String notes
     ) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+        UUID userId = UUID.fromString(jwt.getSubject());
 
         orderService.cancelOrder(userId, orderId, notes);
 

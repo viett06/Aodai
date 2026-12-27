@@ -35,7 +35,7 @@ public class Payment {
     @Column(name = "note_content")
     private String noteContent;
 
-    @Column(name = "qrUrl")
+    @Column(name = "qr_url")
     private String qrUrl;
 
     @Enumerated(EnumType.STRING)

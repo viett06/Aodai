@@ -5,8 +5,11 @@ import com.viet.aodai.payment.domain.enumeration.PaymentMethod;
 import com.viet.aodai.payment.domain.response.CallBackResult;
 import com.viet.aodai.payment.service.PaymentGatewayHandler;
 
+import org.springframework.stereotype.Component;
+
 import java.util.Map;
 
+@Component
 public class CodHandler implements PaymentGatewayHandler {
     @Override
     public PaymentMethod supportedMethod() {

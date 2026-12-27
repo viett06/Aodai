@@ -1,6 +1,5 @@
 package com.viet.aodai.product.domain.entity;
 
-import com.viet.aodai.core.common.exception.AuthException;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
@@ -46,26 +45,5 @@ public class Inventory {
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
-    }
-    // Phương thức kiểm tra tồn kho
-    public boolean hasEnoughStock(int requestedQuantity) {
-        return this.quantity >= requestedQuantity;
-    }
-
-    // trừ tồn kho
-    public void decreaseStock(int quantity) {
-        if (!hasEnoughStock(quantity)) {
-//            throw new InsufficientStockException(this.product.getId(), this.quantity, quantity);
-            // sửa sau
-            throw new AuthException("quantity not enough");
-        }
-        this.quantity -= quantity;
-        this.updatedAt = LocalDateTime.now();
-    }
-
-    // cộng tồn kho (cho cancel order)
-    public void increaseStock(int quantity) {
-        this.quantity += quantity;
-        this.updatedAt = LocalDateTime.now();
     }
 }

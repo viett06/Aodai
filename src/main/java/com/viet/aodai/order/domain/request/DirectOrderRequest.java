@@ -17,6 +17,7 @@ public class DirectOrderRequest {
     @NotNull
     private Long productId;
 
+    @NotNull
     @Min(1)
     @Max(20)
     private Integer quantity;

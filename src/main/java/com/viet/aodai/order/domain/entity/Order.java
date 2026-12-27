@@ -56,6 +56,7 @@ public class Order {
     @Column(name = "cancel_reason", columnDefinition = "TEXT")
     private String cancelReason;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "cancelled_by")
     private CancelledByType cancelledBy; // USER, ADMIN, SYSTEM
 
@@ -94,7 +95,9 @@ public class Order {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
-        orderNumber = generateOrderNumber();
+        if (orderNumber == null) {
+            orderNumber = generateOrderNumber();
+        }
         if (status == null) {
             status = OrderStatus.PENDING;
         }
@@ -107,7 +110,7 @@ public class Order {
 
     private String generateOrderNumber() {
         return "ORD" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
-                + String.format("%04d", ThreadLocalRandom.current().nextInt(1000));
+                + String.format("%04d", ThreadLocalRandom.current().nextInt(10_000));
     }
 
     // Thay đổi status

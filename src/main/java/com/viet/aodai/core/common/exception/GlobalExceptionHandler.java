@@ -67,13 +67,19 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", ex.getMessage()));
     }
 
+    @ExceptionHandler(InvalidOrderStateException.class)
+    public ResponseEntity<Map<String,String>> handleInvalidOrderStateException(InvalidOrderStateException ex){
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", ex.getMessage()));
+    }
+
     @ExceptionHandler(InsufficientStockException.class)
     public ResponseEntity<Map<String, Object>> handleInsufficientStockException(InsufficientStockException ex){
         Map<String, Object> errors = new HashMap<>();
+        errors.put("message", ex.getMessage());
         errors.put("id", ex.getId());
         errors.put("inventoryQuantity", ex.getInventoryQuantity());
         errors.put("itemQuantity", ex.getItemQuantity());
-        return ResponseEntity.ok().body(errors);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errors);
     }
 
 

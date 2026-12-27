@@ -3,6 +3,7 @@ package com.viet.aodai.order.service.impl;
 import com.viet.aodai.cart.domain.entity.Cart;
 import com.viet.aodai.cart.repository.CartRepository;
 import com.viet.aodai.core.common.exception.AuthException;
+import com.viet.aodai.core.common.exception.InvalidOrderStateException;
 import com.viet.aodai.core.common.exception.UserNotFoundException;
 import com.viet.aodai.order.domain.entity.Order;
 import com.viet.aodai.order.domain.entity.OrderHistory;
@@ -28,10 +29,10 @@ import com.viet.aodai.payment.domain.request.PaymentInitiateRequest;
 import com.viet.aodai.payment.domain.response.PaymentInitiateResponse;
 import com.viet.aodai.payment.repository.PaymentRepository;
 import com.viet.aodai.payment.service.PaymentService;
-import com.viet.aodai.product.domain.entity.Inventory;
 import com.viet.aodai.product.domain.entity.Product;
 import com.viet.aodai.product.repository.InventoryRepository;
 import com.viet.aodai.user.domain.entity.User;
+import com.viet.aodai.user.domain.enumeration.UserRole;
 import com.viet.aodai.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -162,28 +163,29 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public void confirmOrder(Long orderId,OrderStatus newOrderStatus, PaymentStatus newPaymentStatus, String note) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new AuthException("Order not found"));
 
-        if (order.getStatus() == OrderStatus.CANCELLED) {
-            throw new IllegalStateException("Cannot confirm cancelled order");
+        if (!order.getStatus().canChangeTo(newOrderStatus)) {
+            throw new InvalidOrderStateException(
+                    "Cannot change order from " + order.getStatus() + " to " + newOrderStatus);
         }
 
-        if (order.getStatus() == OrderStatus.PROCESSING_FINISH) {
-            throw new IllegalStateException("Order already completed");
-        }
-
-
-        // Update payment status
         Payment payment = paymentRepository.findPaymentByOrderId(orderId)
                 .orElseThrow(() -> new AuthException("Payment not found"));
 
-        if (payment.getStatus() == PaymentStatus.PENDING) {
+        if (newOrderStatus == OrderStatus.CANCELLED) {
+            cancel(order, payment, CancelledByType.ADMIN, UserRole.ADMIN.name(),
+                    note != null ? note : "Cancelled by admin");
+            return;
+        }
+
+        // Update payment status
+        if (payment.getStatus() == PaymentStatus.PENDING && newPaymentStatus != PaymentStatus.PENDING) {
             payment.setStatus(newPaymentStatus);
             payment.setPaymentDate(LocalDateTime.now());
             paymentRepository.save(payment);
         }
-
 
         if (newOrderStatus == OrderStatus.PROCESSING_FINISH) {
             orderProcessor.confirmOrderManually(orderId, note);
@@ -194,9 +196,8 @@ public class OrderServiceImpl implements OrderService {
             orderRepository.save(order);
         }
         log.info("Order {} confirmed with status {} and payment status {}",
-                orderId, newOrderStatus, newPaymentStatus);
+                orderId, newOrderStatus, payment.getStatus());
     }
-
 
     @Override
     @Transactional
@@ -204,7 +205,7 @@ public class OrderServiceImpl implements OrderService {
         User user = userRepository.findUserById(userId)
                 .orElseThrow(() -> new AuthException("user not found"));
 
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(()-> new AuthException(" Order not found"));
 
         if (!order.getUser().getUserId().equals(userId)) {
@@ -212,7 +213,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         if (order.getStatus() != OrderStatus.PENDING) {
-            throw new IllegalStateException(
+            throw new InvalidOrderStateException(
                     "Cannot cancel order with status: " + order.getStatus() +
                             ". Only PENDING orders can be cancelled."
             );
@@ -222,41 +223,35 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new AuthException("Payment not found"));
 
         if (payment.getStatus() == PaymentStatus.COMPLETED) {
-            throw new IllegalStateException(
+            throw new InvalidOrderStateException(
                     "Cannot cancel order with completed payment. Please contact support."
             );
         }
 
-        order.setStatus(OrderStatus.CANCELLED);
-        order.setCancelledBy(CancelledByType.USER);
+        cancel(order, payment, CancelledByType.USER, user.getRole().name(),
+                notes != null ? notes : "Cancelled by user");
 
+        log.info("Order {} cancelled by user {}", orderId, userId);
+    }
 
-        OrderHistory history = order.changeStatus(
-                OrderStatus.CANCELLED,
-                user.getRole().name(),
-                notes != null ? notes : "Cancelled by user"
-        );
+    // Dùng chung cho khách và admin: đổi trạng thái, hủy payment đang chờ, trả hàng về kho
+    private void cancel(Order order, Payment payment, CancelledByType cancelledBy, String changedBy, String reason) {
+        OrderHistory history = order.changeStatus(OrderStatus.CANCELLED, changedBy, reason);
         orderHistoryRepository.save(history);
 
-        // Cancel payment
+        order.setCancelledBy(cancelledBy);
+        order.setCancelReason(reason);
+        order.setCancelDate(LocalDateTime.now());
+        orderRepository.save(order);
+
         if (payment.getStatus() == PaymentStatus.PENDING) {
             payment.setStatus(PaymentStatus.CANCELED);
             paymentRepository.save(payment);
         }
 
-        for (OrderItem orderItem : order.getItems()) {
-            Product product = orderItem.getProduct();
-
-            Inventory inventory = inventoryRepository.findInventoryByProduct(product.getId())
-                    .orElseThrow(() -> new AuthException("Inventory not found for product: " + product.getId()));
-
-            inventory.increaseStock(orderItem.getQuantity());
-            inventoryRepository.save(inventory);
-        }
-
-        orderRepository.save(order);
-
-        log.info("Order {} cancelled by user {}", orderId, userId);
+        order.getItems().stream()
+                .sorted(Comparator.comparing((OrderItem item) -> item.getProduct().getId()))
+                .forEach(item -> inventoryRepository.increaseStock(item.getProduct().getId(), item.getQuantity()));
     }
 
     private User validateUser(UUID userId){
@@ -301,7 +296,7 @@ public class OrderServiceImpl implements OrderService {
 
     private String generateOrderNumber(){
         return "ORD" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
-                + String.format("%04d", ThreadLocalRandom.current().nextInt(1000));
+                + String.format("%04d", ThreadLocalRandom.current().nextInt(10_000));
      }
 
      private record OrderItemData(Product product, Integer quantity,

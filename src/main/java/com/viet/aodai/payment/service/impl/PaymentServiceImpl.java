@@ -1,6 +1,7 @@
 package com.viet.aodai.payment.service.impl;
 
 import com.viet.aodai.core.common.exception.AuthException;
+import com.viet.aodai.core.common.exception.InvalidOrderStateException;
 import com.viet.aodai.order.domain.entity.Order;
 import com.viet.aodai.order.domain.enumeration.OrderStatus;
 import com.viet.aodai.order.repository.OrderHistoryRepository;
@@ -142,6 +143,10 @@ public class PaymentServiceImpl implements PaymentService {
         if (!canBeConfirmedManually(payment.getPaymentMethod())) {
             throw new UnsupportedOperationException(
                     "Manual confirmation not allowed for: " + payment.getPaymentMethod());
+        }
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new InvalidOrderStateException("Payment already processed: " + payment.getStatus());
         }
 
         payment.setStatus(PaymentStatus.COMPLETED);

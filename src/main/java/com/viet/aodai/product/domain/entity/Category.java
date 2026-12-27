@@ -37,8 +37,15 @@ public class Category {
     )
     private Set<Product> products = new HashSet<>();
 
+    @PrePersist
+    protected void onCreate() {
+        createAt = LocalDateTime.now();
+        updateAt = createAt;
+    }
 
+    @PreUpdate
+    protected void onUpdate() {
+        updateAt = LocalDateTime.now();
+    }
 }
-
-
 

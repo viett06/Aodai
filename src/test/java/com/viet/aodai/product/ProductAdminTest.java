@@ -1,0 +1,223 @@
+package com.viet.aodai.product;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.viet.aodai.auth.domain.security.JwtTokenProvider;
+import com.viet.aodai.user.domain.entity.User;
+import com.viet.aodai.user.domain.enumeration.UserRole;
+import com.viet.aodai.user.domain.enumeration.UserStatus;
+import com.viet.aodai.user.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.SdkHttpResponse;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Admin tạo danh mục và sản phẩm qua HTTP; S3 được giả lập. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ProductAdminTest {
+
+    private static final MockMultipartFile PNG = new MockMultipartFile("image", "photo.png", "image/png", new byte[]{1, 2});
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired UserRepository users;
+    @Autowired JwtTokenProvider tokens;
+    @MockitoBean S3Client s3;
+
+    private String adminToken;
+    private String customerToken;
+
+    @BeforeEach
+    void setUp() {
+        for (String table : List.of("order_history", "order_items", "payments", "orders",
+                "inventory", "products", "category", "users")) {
+            jdbc.update("delete from " + table);
+        }
+        adminToken = tokens.generateAccessToken(user("admin", UserRole.ADMIN));
+        customerToken = tokens.generateAccessToken(user("alice", UserRole.CUSTOMER));
+
+        PutObjectResponse.Builder uploaded = PutObjectResponse.builder();
+        uploaded.sdkHttpResponse(SdkHttpResponse.builder().statusCode(200).build());
+        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenReturn(uploaded.build());
+    }
+
+    @Test
+    void createdProductCanBeFoundAndOrdered() throws Exception {
+        long categoryId = createCategory();
+
+        JsonNode product = data(createProduct(adminToken, PNG, form(categoryId))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.categoryDTO.name").value("Cưới"))
+                .andExpect(jsonPath("$.data.inventoryDTO.quantity").value(5)));
+
+        mvc.perform(get("/api/v1/products/search").param("keyword", "đỏ"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(product.get("id").asLong()))
+                .andExpect(jsonPath("$.content[0].image").value(product.get("image").asText()))
+                .andExpect(jsonPath("$.content[0].stockQuantity").value(5));
+
+        mvc.perform(post("/api/v1/orders/direct").header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("productId", product.get("id").asLong(),
+                                "quantity", 2, "shippingAddress", "Ha Noi", "paymentMethod", "COD"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.totalAmount").value(4_000_000));
+    }
+
+    @Test
+    void imageExtensionComesFromItsTypeNotItsName() throws Exception {
+        MockMultipartFile image = new MockMultipartFile("image", "evil.html", "image/png", new byte[]{1});
+
+        String url = data(createProduct(adminToken, image, form(createCategory()))
+                .andExpect(status().isCreated())).get("image").asText();
+
+        ArgumentCaptor<PutObjectRequest> upload = ArgumentCaptor.forClass(PutObjectRequest.class);
+        verify(s3).putObject(upload.capture(), any(RequestBody.class));
+        assertThat(upload.getValue().key()).endsWith(".png");
+        assertThat(upload.getValue().contentType()).isEqualTo("image/png");
+        assertThat(url).endsWith(upload.getValue().key());
+    }
+
+    @Test
+    void onlyAdminCanCreate() throws Exception {
+        long categoryId = createCategory();
+
+        createProduct(customerToken, PNG, form(categoryId)).andExpect(status().isForbidden());
+        createCategory(customerToken, "Khác").andExpect(status().isForbidden());
+        mvc.perform(multipart("/api/v1/products").file(PNG)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(count("products")).isZero();
+        verifyNoInteractions(s3);
+    }
+
+    @Test
+    void invalidProductsAreRejectedBeforeUploading() throws Exception {
+        long categoryId = createCategory();
+        MockMultipartFile html = new MockMultipartFile("image", "a.png", "text/html", new byte[]{1});
+        MockMultipartFile empty = new MockMultipartFile("image", "a.png", "image/png", new byte[0]);
+
+        expectFieldError("image", null, form(categoryId));
+        expectFieldError("imageTypeValid", html, form(categoryId));
+        expectFieldError("imageTypeValid", empty, form(categoryId));
+        expectFieldError("name", PNG, form(categoryId, "name", ""));
+        expectFieldError("quantity", PNG, form(categoryId, "quantity", "-1"));
+        expectFieldError("price", PNG, form(categoryId, "price", "0"));
+        expectFieldError("price", PNG, form(categoryId, "price", "100000000")); // vượt NUMERIC(10,2)
+        createProduct(adminToken, PNG, form(categoryId + 999)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("category not found"));
+
+        assertThat(count("products")).isZero();
+        verifyNoInteractions(s3);
+    }
+
+    @Test
+    void nothingIsSavedWhenUploadFails() throws Exception {
+        long categoryId = createCategory();
+        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenThrow(SdkClientException.create("S3 is down"));
+
+        createProduct(adminToken, PNG, form(categoryId)).andExpect(status().isInternalServerError());
+
+        assertThat(count("products")).isZero();
+        assertThat(count("inventory")).isZero();
+    }
+
+    @Test
+    void categoryNameMustBeUniqueIgnoringCase() throws Exception {
+        createCategory(adminToken, "  Wedding ").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.categoryName").value("Wedding"))
+                .andExpect(jsonPath("$.data.createAt").isNotEmpty());
+
+        createCategory(adminToken, "WEDDING").andExpect(status().isConflict());
+        createCategory(adminToken, " ").andExpect(status().isBadRequest());
+        assertThat(count("category")).isEqualTo(1);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private User user(String name, UserRole role) {
+        User user = new User();
+        user.setUsername(name);
+        user.setEmail(name + "@example.com");
+        user.setPasswordHash("not-used");
+        user.setRole(role);
+        user.setStatus(UserStatus.ACTIVE);
+        return users.save(user);
+    }
+
+    private long createCategory() throws Exception {
+        return data(createCategory(adminToken, "Cưới").andExpect(status().isCreated())).get("categoryId").asLong();
+    }
+
+    private ResultActions createCategory(String token, String name) throws Exception {
+        return mvc.perform(post("/api/v1/categories").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("name", name))));
+    }
+
+    private Map<String, String> form(long categoryId, String... overrides) {
+        Map<String, String> form = new HashMap<>(Map.of("name", "Áo dài đỏ", "description", "Lụa", "brand", "Thái Tuấn",
+                "price", "2000000", "categoryId", String.valueOf(categoryId), "quantity", "5"));
+        for (int i = 0; i < overrides.length; i += 2) {
+            form.put(overrides[i], overrides[i + 1]);
+        }
+        return form;
+    }
+
+    private ResultActions createProduct(String token, MockMultipartFile image, Map<String, String> form) throws Exception {
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/v1/products");
+        if (image != null) {
+            request.file(image);
+        }
+        form.forEach(request::param);
+        return mvc.perform(request.header("Authorization", "Bearer " + token));
+    }
+
+    private void expectFieldError(String field, MockMultipartFile image, Map<String, String> form) throws Exception {
+        createProduct(adminToken, image, form).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$." + field).isNotEmpty());
+    }
+
+    private JsonNode data(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString()).get("data");
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("select count(*) from " + table, Integer.class);
+    }
+}

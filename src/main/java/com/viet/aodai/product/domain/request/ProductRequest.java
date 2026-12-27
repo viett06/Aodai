@@ -1,5 +1,6 @@
 package com.viet.aodai.product.domain.request;
 
+import com.viet.aodai.core.config.FileUpload;
 import jakarta.validation.constraints.*;
 import lombok.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,20 +25,27 @@ public class ProductRequest {
     @Size(min = 2, max = 100, message = "Brand must be between 2 and 100 characters")
     private String brand;
 
+    @NotNull(message = "Image is required")
     private MultipartFile image;
 
     @NotNull(message = "Price is required")
     @Positive(message = "Price must be greater than 0")
-    @Digits(integer = 10, fraction = 2, message = "Price must have up to 10 digits with 2 decimal places")
+    // khớp với cột NUMERIC(10,2): tối đa 8 chữ số trước dấu phẩy
+    @Digits(integer = 8, fraction = 2, message = "Price must have up to 8 digits with 2 decimal places")
     private BigDecimal price;
 
     @NotNull(message = "Category ID is required")
     @Positive(message = "Category ID must be a positive number")
     private Long categoryId;
 
-    @NotNull(message = "Quantity ID is required")
-    @Size(min = 2, max = 10000, message = "Brand must be between 2 and 100 characters")
+    @NotNull(message = "Quantity is required")
+    @Min(value = 0, message = "Quantity must be between 0 and 10000")
+    @Max(value = 10000, message = "Quantity must be between 0 and 10000")
     private Integer quantity;
 
+    @AssertTrue(message = "Image must be a non-empty JPEG, PNG or WebP file")
+    public boolean isImageTypeValid() {
+        return image == null || FileUpload.isSupportedImage(image);
+    }
 
 }

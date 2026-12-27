@@ -34,20 +34,21 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public ProductResponse createProduct(ProductRequest productRequest) {
 
-        Product product = productMapper.toProduct(productRequest);
-
         Category category = categoryRepository.findById(productRequest.getCategoryId())
                 .orElseThrow(()-> new AuthException("category not found"));
 
+        // toProduct() upload ảnh lên S3, nên chỉ gọi khi đã chắc category tồn tại
+        Product product = productMapper.toProduct(productRequest);
         product.setCategory(category);
+        productRepository.save(product);
 
+        // inventory giữ khóa ngoại product_id nên phải lưu sau product
         Inventory inventory = new Inventory();
         inventory.setQuantity(productRequest.getQuantity());
+        inventory.setProduct(product);
         inventoryRepository.save(inventory);
 
         product.setInventory(inventory);
-
-        productRepository.save(product);
 
         CategoryDTO categoryDTO = new CategoryDTO();
         categoryDTO.setId(category.getCategoryId());

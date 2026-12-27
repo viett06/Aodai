@@ -14,7 +14,7 @@ public class CategoryMapper {
 
     public static Category toCategory(CategoryRequest categoryRequest){
         Category category = new Category();
-        category.setCategoryName(category.getCategoryName());
+        category.setCategoryName(categoryRequest.getName().trim());
         category.setDescription(categoryRequest.getDescription());
         return category;
     }

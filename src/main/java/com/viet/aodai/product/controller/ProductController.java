@@ -1,15 +1,22 @@
 package com.viet.aodai.product.controller;
 
+import com.viet.aodai.core.common.waraperApi.ApiResponse;
 import com.viet.aodai.product.domain.dto.ProductSearchResultDTO;
+import com.viet.aodai.product.domain.request.ProductRequest;
 import com.viet.aodai.product.domain.request.ProductSearchRequestDTO;
+import com.viet.aodai.product.domain.response.ProductResponse;
 import com.viet.aodai.product.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,6 +26,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductController {
 
     private final ProductService productService;
+
+    /**
+     * Create product with image (ADMIN only)
+     * POST /api/v1/products, multipart/form-data
+     */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<ProductResponse>> createProduct(@Valid @ModelAttribute ProductRequest request) {
+        ProductResponse response = productService.createProduct(request);
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Product created successfully", response));
+    }
 
     @GetMapping("/search")
     public ResponseEntity<Page<ProductSearchResultDTO>> search(

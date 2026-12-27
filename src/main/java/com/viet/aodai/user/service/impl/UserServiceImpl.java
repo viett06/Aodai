@@ -4,6 +4,7 @@ package com.viet.aodai.user.service.impl;
 import com.viet.aodai.user.domain.enumeration.UserRole;
 import com.viet.aodai.user.domain.enumeration.UserStatus;
 import com.viet.aodai.user.domain.entity.User;
+import com.viet.aodai.core.common.exception.DuplicateResourceException;
 import com.viet.aodai.core.common.exception.UserNotFoundException;
 import com.viet.aodai.user.domain.mapper.UserMapper;
 import com.viet.aodai.user.domain.request.RegisterRequest;
@@ -25,6 +26,13 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponse createUser(RegisterRequest request){
+        if (userRepository.existsByUsername(request.getUsername())) {
+            throw new DuplicateResourceException("Username already exists");
+        }
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new DuplicateResourceException("Email already exists");
+        }
+
         User user = UserMapper.toUser(request);
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setStatus(UserStatus.ACTIVE);

@@ -8,10 +8,11 @@ import com.viet.aodai.auth.domain.security.JwtTokenProvider;
 import com.viet.aodai.auth.domain.security.SessionService;
 import com.viet.aodai.auth.service.AuthStrategy;
 import com.viet.aodai.auth.service.MfaService;
+import com.viet.aodai.core.common.exception.AccountIsLocked;
 import com.viet.aodai.core.common.exception.AuthException;
 import com.viet.aodai.core.common.exception.PassWordErrorException;
+import com.viet.aodai.core.common.exception.StatusUserException;
 import com.viet.aodai.core.config.PasswordEncoderConfig;
-import com.viet.aodai.user.domain.enumeration.UserStatus;
 import com.viet.aodai.user.domain.entity.User;
 import com.viet.aodai.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,8 @@ public class PasswordAuthStrategy implements AuthStrategy {
         log.info("PassWord authentication for username: {}", loginRequest.getUsername());
 
         User user = userRepository.findUserByUsername(loginRequest.getUsername())
-                .orElseThrow(()-> new AuthException("Invalid credentials"));
+                // cùng một lỗi với sai mật khẩu để không lộ username nào tồn tại
+                .orElseThrow(()-> new PassWordErrorException("Invalid credentials"));
 
         validateAccountStatus(user);
 
@@ -68,8 +70,13 @@ public class PasswordAuthStrategy implements AuthStrategy {
         return AuthStep.PASSWORD_VERIFY;
     }
 
-    private boolean validateAccountStatus(User user){
-        return user.getStatus().equals(UserStatus.ACTIVE);
+    private void validateAccountStatus(User user){
+        if (!user.isEnable() || user.isDeleted()) {
+            throw new StatusUserException("Account is not active");
+        }
+        if (!user.isAccountNonLocked()) {
+            throw new AccountIsLocked("Account is locked until " + user.getLockedUntil());
+        }
     }
 
     private void handleFailedLogin(User user){

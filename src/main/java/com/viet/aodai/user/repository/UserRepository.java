@@ -16,6 +16,10 @@ import java.util.UUID;
 
 
 public interface UserRepository extends JpaRepository<User, UUID>, UserRepositoryCustom {
+    boolean existsByUsername(String username);
+
+    boolean existsByEmail(String email);
+
     @Query(
             value = "SELECT * FROM users WHERE user_id = :userId",
             nativeQuery = true

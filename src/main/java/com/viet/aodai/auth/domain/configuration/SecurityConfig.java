@@ -1,5 +1,6 @@
 package com.viet.aodai.auth.domain.configuration;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,7 +21,10 @@ import org.springframework.web.filter.CorsFilter;
 public class SecurityConfig {
 
     private static String[] PUBLIC_POST_ENDPOINTS = {
+            "/user/v1/user", // đăng ký
             "/api/v1/auth/login",
+            "/api/v1/auth/mfa/select",
+            "/api/v1/auth/mfa/verify",
             "/api/v1/auth/forgot-password/initiate"
     };
     private static String[] PUBLIC_GET_ENDPOINTS ={};
@@ -53,6 +57,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(request -> request
+                        // nếu chặn /error thì mọi lỗi 500 đều bị trả về thành 401
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST,PUBLIC_POST_ENDPOINTS).permitAll()
                         .requestMatchers(HttpMethod.GET,PUBLIC_GET_ENDPOINTS).permitAll()
                         .anyRequest().authenticated());

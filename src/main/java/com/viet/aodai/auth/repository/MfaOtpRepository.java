@@ -2,6 +2,7 @@ package com.viet.aodai.auth.repository;
 
 import com.viet.aodai.auth.domain.entity.MfaOtp;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -14,7 +15,7 @@ import java.util.UUID;
 public interface MfaOtpRepository extends JpaRepository<MfaOtp, UUID> {
     @Query(
             value = """
-                    SELECT * FROM mtp_otp
+                    SELECT * FROM mfa_otp
                     WHERE user_id = :userId
                     AND used = false
                     ORDER BY expired_at DESC
@@ -26,23 +27,25 @@ public interface MfaOtpRepository extends JpaRepository<MfaOtp, UUID> {
     @Query(
             value = """
         SELECT *
-        FROM mtp_otp
+        FROM mfa_otp
         WHERE user_id = :userId
           AND used = false
           AND expired_at > NOW()
-        ORDER BY created_at DESC
+        ORDER BY expired_at DESC
         LIMIT 1
+        FOR UPDATE
         """,
             nativeQuery = true
     )
-    Optional<MfaOtp> findValidOtp(@Param("UserId") UUID userId);
+    Optional<MfaOtp> findValidOtp(@Param("userId") UUID userId);
 
+    @Modifying
     @Query(
             value = """
-                    DELETE FROM mtp_otp
+                    DELETE FROM mfa_otp
                     WHERE user_id = :userId
                     """,
             nativeQuery = true
     )
-    void deleteExpiredOtps(@Param("userId") UUID userId);
+    void deleteAllByUserId(@Param("userId") UUID userId);
 }

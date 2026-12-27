@@ -4,6 +4,7 @@ package com.viet.aodai.user.controller;
 import com.viet.aodai.user.domain.request.RegisterRequest;
 import com.viet.aodai.user.domain.response.UserResponse;
 import com.viet.aodai.user.service.impl.UserServiceImpl;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -17,7 +18,7 @@ public class UserController {
     private final UserServiceImpl userService;
 
     @PostMapping("/user")
-    public ResponseEntity<UserResponse> createUser(@RequestBody RegisterRequest request){
+    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody RegisterRequest request){
         UserResponse userResponse = userService.createUser(request);
         return ResponseEntity.ok(userResponse);
     }

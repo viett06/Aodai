@@ -7,17 +7,13 @@ import com.viet.aodai.user.domain.enumeration.UserRole;
 import com.viet.aodai.user.domain.entity.User;
 
 import io.jsonwebtoken.*;
-import io.jsonwebtoken.io.Decoders;
 
-import io.jsonwebtoken.security.Keys;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.security.Key;
+import javax.crypto.SecretKey;
 import java.time.Clock;
 import java.util.Date;
 import java.util.HashMap;
@@ -29,19 +25,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class JwtTokenProvider {
     private final JwtProperties jwtProperties;
-    private Key key;
+    private final SecretKey key;
     private Clock clock;
-
-    @Value("${spring.jwt.signerKey}")
-    private String signerKey;
-
-    @PostConstruct
-    public void init(){
-        byte[] keyBytes = Decoders.BASE64.decode(signerKey);
-        this.key = Keys.hmacShaKeyFor(keyBytes);
-        log.info("signerKey: {}", signerKey);
-     //   this.clock = Clock.systemUTC();
-    }
 
     public String generateAccessToken(User user){
         Date now = new Date();
@@ -55,8 +40,8 @@ public class JwtTokenProvider {
         claims.put("userId", user.getUserId());
 
         return Jwts.builder()
+                .setClaims(claims) // phải gọi trước, vì setClaims() ghi đè cả subject
                 .setSubject(user.getUserId().toString())
-                .setClaims(claims)
                 .setIssuer(jwtProperties.getIssuer())
                 .setIssuedAt(now)
                 .setExpiration(expiryDate)
@@ -67,7 +52,7 @@ public class JwtTokenProvider {
 
     public String generateRefreshToken(User user) {
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + jwtProperties.getAccessTokenExpiration());
+        Date expiryDate = new Date(now.getTime() + jwtProperties.getRefreshTokenExpiration());
 
         Map<String, Object> claims = new HashMap<>();
         claims.put("username", user.getUsername());
@@ -77,8 +62,8 @@ public class JwtTokenProvider {
         claims.put("userId", user.getUserId());
 
         return Jwts.builder()
+                .setClaims(claims) // phải gọi trước, vì setClaims() ghi đè cả subject
                 .setSubject(user.getUserId().toString())
-                .setClaims(claims)
                 .setIssuer(jwtProperties.getIssuer())
                 .setIssuedAt(now)
                 .setExpiration(expiryDate)

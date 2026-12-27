@@ -33,7 +33,7 @@ public class MfaOtp {
     @Column(nullable = false)
     private LocalDateTime expiredAt;
 
-    @Column(nullable = false)
+    // null cho tới khi OTP được xác thực
     private LocalDateTime verifiedAt;
 
     @Column(nullable = false)

@@ -182,6 +182,8 @@ public class AuthServiceImpl implements AuthService {
         );
 
         sessionService.updateSessionToken(sessionToken, AuthStep.MFA_REQUIRED, null);
+        // phiên quên mật khẩu không được đổi lấy token đăng nhập ở /mfa/verify
+        sessionService.markForgotPassword(sessionToken);
 
         return AuthResponse.builder()
                 .nextStep(AuthStep.MFA_REQUIRED)

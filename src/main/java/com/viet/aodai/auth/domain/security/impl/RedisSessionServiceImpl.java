@@ -30,7 +30,7 @@ public class RedisSessionServiceImpl implements SessionService {
                 .username(username)
                 .currentStep(AuthStep.PASSWORD_VERIFY)
                 .createdAt(LocalDateTime.now())
-                .expiresAt(LocalDateTime.now().plusMinutes(1))
+                .expiresAt(LocalDateTime.now().plusMinutes(10)) // phải dài hơn thời hạn OTP (5 phút)
                 .otpSent(false)
                 .build();
         sessions.put(sessionToken,session);
@@ -78,6 +78,14 @@ public class RedisSessionServiceImpl implements SessionService {
             session.setOtpSent(true);
         }
 
+    }
+
+    @Override
+    public void markForgotPassword(String sessionToken) {
+        PendingAuthSession session = sessions.get(sessionToken);
+        if (session != null) {
+            session.setForgotPassword(true);
+        }
     }
 
     @Override

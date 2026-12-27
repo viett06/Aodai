@@ -3,8 +3,8 @@ package com.viet.aodai.core.common.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,10 +27,10 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(UserNotFoundException.class)
-    public ResponseEntity<Map<String,String>> handleUserNotFoundException(UsernameNotFoundException ex){
-        log.warn("Patient Not Found {}", ex.getMessage());
+    public ResponseEntity<Map<String,String>> handleUserNotFoundException(UserNotFoundException ex){
+        log.warn("User not found {}", ex.getMessage());
         Map<String, String> errors = new HashMap<>();
-        errors.put("message", "Patient Not Found");
+        errors.put("message", "User not found");
         return ResponseEntity.badRequest().body(errors);
     }
     @ExceptionHandler(StatusUserException.class)
@@ -41,25 +41,30 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(errors);
     }
     @ExceptionHandler(PassWordErrorException.class)
-    public ResponseEntity<Map<String,String>> handlePassWordErrorException(StatusUserException ex){
+    public ResponseEntity<Map<String,String>> handlePassWordErrorException(PassWordErrorException ex){
         log.warn("PassWord not correct {}",ex.getMessage());
         Map<String, String> errors = new HashMap<>();
-        errors.put("message","PassWord not correct");
-        return ResponseEntity.badRequest().body(errors);
+        errors.put("message", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errors);
     }
     @ExceptionHandler(AccountIsLocked.class)
-    public ResponseEntity<Map<String,String>> handleAccountIsLocked(StatusUserException ex){
+    public ResponseEntity<Map<String,String>> handleAccountIsLocked(AccountIsLocked ex){
         log.warn("Account is locked {}",ex.getMessage());
         Map<String, String> errors = new HashMap<>();
         errors.put("message","Account is locked");
         return ResponseEntity.badRequest().body(errors);
     }
     @ExceptionHandler(AuthException.class)
-    public ResponseEntity<Map<String,String>> handleAuthException(StatusUserException ex){
+    public ResponseEntity<Map<String,String>> handleAuthException(AuthException ex){
         log.warn("Auth error {}",ex.getMessage());
         Map<String, String> errors = new HashMap<>();
-        errors.put("message","Auth error");
+        errors.put("message", ex.getMessage());
         return ResponseEntity.badRequest().body(errors);
+    }
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity<Map<String,String>> handleDuplicateResourceException(DuplicateResourceException ex){
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", ex.getMessage()));
     }
 
     @ExceptionHandler(InsufficientStockException.class)

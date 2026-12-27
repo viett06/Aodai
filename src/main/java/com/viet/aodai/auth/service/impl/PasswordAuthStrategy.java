@@ -4,10 +4,10 @@ import com.viet.aodai.auth.domain.enumeration.AuthStep;
 import com.viet.aodai.auth.domain.enumeration.MfaType;
 import com.viet.aodai.auth.domain.request.LoginRequest;
 import com.viet.aodai.auth.domain.response.AuthResponse;
-import com.viet.aodai.auth.domain.security.JwtTokenProvider;
 import com.viet.aodai.auth.domain.security.SessionService;
 import com.viet.aodai.auth.service.AuthStrategy;
 import com.viet.aodai.auth.service.MfaService;
+import com.viet.aodai.auth.service.TokenService;
 import com.viet.aodai.core.common.exception.AccountIsLocked;
 import com.viet.aodai.core.common.exception.AuthException;
 import com.viet.aodai.core.common.exception.PassWordErrorException;
@@ -31,7 +31,7 @@ public class PasswordAuthStrategy implements AuthStrategy {
     private final PasswordEncoderConfig passwordEncoderConfig;
     private final SessionService sessionService;
     private final MfaService mfaService;
-    private final JwtTokenProvider jwtTokenProvider;
+    private final TokenService tokenService;
 
     @Override
     public AuthResponse execute(Object request) {
@@ -118,16 +118,7 @@ public class PasswordAuthStrategy implements AuthStrategy {
     private AuthResponse handleMfaDisabledUser(User user){
         log.warn("User {} has MFA DISABLED - generating tokens directly (security risk!)",
                 user.getUsername());
-        String accessToken = jwtTokenProvider.generateAccessToken(user);
-        String refreshToken = jwtTokenProvider.generateRefreshToken(user);
-
-        return AuthResponse.builder()
-                .nextStep(AuthStep.COMPLETE)
-                .message("Login successful")
-                .accessToken(accessToken)
-                .refreshToken(refreshToken)
-                .mfaRequired(false)
-                .build();
+        return tokenService.issueTokens(user);
     }
 
     private AuthResponse handleMfaEnabledUser(User user){

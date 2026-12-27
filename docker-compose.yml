@@ -1,0 +1,81 @@
+# Mọi thứ đều có tên cố định, bắt đầu bằng "aodai", để dễ tìm và dễ dọn:
+#   container: aodai-db, aodai-server
+#   image:     postgres:17.12-alpine, aodai-server:1.0.0
+#   volume:    aodai-db-data
+#   network:   aodai-network
+name: aodai
+
+services:
+  db:
+    image: postgres:17.12-alpine
+    container_name: aodai-db
+    environment:
+      POSTGRES_DB: aodai_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Chưa có DB_PASSWORD, hãy copy .env.example thành .env}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:5432:5432" # chỉ máy này kết nối được (IntelliJ, DBeaver)
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      # -h 127.0.0.1: lúc khởi tạo lần đầu, Postgres chưa mở TCP nên không bị báo sẵn sàng quá sớm
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d aodai_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  server:
+    build: .
+    image: aodai-server:1.0.0
+    container_name: aodai-server
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # ghi đè địa chỉ localhost trong application.properties
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/aodai_db
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/aodai_db
+      SPRING_FLYWAY_PASSWORD: ${DB_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY:?Chưa có SECRET_KEY, xem cách tạo trong .env.example}
+      TZ: Asia/Ho_Chi_Minh
+      # Các biến để trống bên dưới lấy từ .env; không có trong .env thì app dùng giá trị mặc định
+      SPRING_MAIL_USERNAME:
+      SPRING_MAIL_PASSWORD:
+      TWILIO_ACCOUNT_SID:
+      TWILIO_AUTH_TOKEN:
+      TWILIO_FROM_NUMBER:
+      AWS_ACCESS_KEY:
+      AWS_SECRET_KEY:
+      AWS_REGION:
+      AWS_BUCKET_NAME:
+      VNPAY_TMN_CODE:
+      VNPAY_HASH_SECRET:
+      MOMO_PARTNER_CODE:
+      MOMO_ACCESS_KEY:
+      MOMO_SECRET_KEY:
+      VIETQR_CLIENT_ID:
+      VIETQR_API_KEY:
+      VIETQR_BANK_ID:
+      VIETQR_ACCOUNT_NO:
+      VIETQR_ACCOUNT_NAME:
+    ports:
+      - "8089:8089"
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8089"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+volumes:
+  db-data:
+    name: aodai-db-data
+
+networks:
+  backend:
+    name: aodai-network

@@ -2,7 +2,9 @@ package com.viet.aodai.auth.controller;
 
 import com.viet.aodai.auth.domain.dto.CompleteForgotPasswordRequest;
 import com.viet.aodai.auth.domain.dto.ForgotPasswordRequest;
+import com.viet.aodai.auth.domain.enumeration.AuthStep;
 import com.viet.aodai.auth.domain.request.LoginRequest;
+import com.viet.aodai.auth.domain.request.RefreshTokenRequest;
 import com.viet.aodai.auth.domain.request.SelectMfaRequest;
 import com.viet.aodai.auth.domain.request.VerifyMfaRequest;
 import com.viet.aodai.auth.domain.response.AuthResponse;
@@ -10,9 +12,11 @@ import com.viet.aodai.auth.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -47,6 +51,27 @@ public class AuthController {
         log.info("POST /api/v1/auth/mfa/verify - session: {}", request.getSessionToken());
         AuthResponse response = authService.verifyMfa(request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(AuthResponse.builder()
+                .nextStep(AuthStep.COMPLETE)
+                .message("Token refreshed successfully")
+                .accessToken(authService.getAccessToken(request.getRefreshToken()))
+                .build());
+    }
+
+    // Access token lấy từ header Authorization, có thể đã hết hạn
+    @PostMapping("/logout")
+    public ResponseEntity<AuthResponse> logout(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody RefreshTokenRequest request
+    ) {
+        String accessToken = authorization != null && authorization.startsWith("Bearer ")
+                ? authorization.substring("Bearer ".length()) : null;
+        authService.logOut(accessToken, request.getRefreshToken());
+        return ResponseEntity.ok(AuthResponse.builder().message("Logged out successfully").build());
     }
 
     @PostMapping("/forgot-password/initiate")

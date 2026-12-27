@@ -4,22 +4,18 @@ package com.viet.aodai.auth.service.impl;
 import com.viet.aodai.auth.domain.dto.PendingAuthSession;
 import com.viet.aodai.auth.domain.enumeration.AuthStep;
 import com.viet.aodai.auth.domain.enumeration.MfaType;
-import com.viet.aodai.auth.domain.enumeration.TokenType;
 import com.viet.aodai.auth.domain.request.LoginRequest;
 import com.viet.aodai.auth.domain.request.SelectMfaRequest;
 import com.viet.aodai.auth.domain.request.VerifyMfaRequest;
 import com.viet.aodai.auth.domain.response.AuthResponse;
-import com.viet.aodai.auth.domain.security.JwtTokenProvider;
 import com.viet.aodai.auth.domain.security.SessionService;
-import com.viet.aodai.auth.repository.InvalidateAccessTokenRepository;
 import com.viet.aodai.auth.service.AuthService;
 import com.viet.aodai.auth.service.AuthStrategy;
+import com.viet.aodai.auth.service.TokenService;
 import com.viet.aodai.core.common.exception.*;
 import com.viet.aodai.core.config.PasswordEncoderConfig;
 import com.viet.aodai.user.domain.entity.User;
-import com.viet.aodai.user.domain.enumeration.UserRole;
 import com.viet.aodai.user.repository.UserRepository;
-import io.jsonwebtoken.Claims;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,8 +39,7 @@ public class AuthServiceImpl implements AuthService {
 
     private final List<AuthStrategy> authStrategies;
     private Map<AuthStep, AuthStrategy> strategyMap;
-    private final JwtTokenProvider jwtTokenProvider;
-    private final InvalidateAccessTokenRepository invalidateAccessTokenRepository;
+    private final TokenService tokenService;
     private final PasswordEncoderConfig passwordEncoderConfig;
     private final SessionService sessionService;
 
@@ -102,67 +97,12 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void logOut(String accessToken, String refreshToken) {
-        try {
-
-            jwtTokenProvider.validateToken(refreshToken);
-
-            Claims refreshClaims = jwtTokenProvider.getClaimsFromToken(refreshToken);
-            String userId = refreshClaims.getSubject();
-
-
-            invalidateAccessTokenRepository.saveInvalidToken(refreshToken);
-
-            if (accessToken != null && !accessToken.isEmpty()) {
-                try {
-                    jwtTokenProvider.validateToken(accessToken);
-                    invalidateAccessTokenRepository.saveInvalidToken(accessToken);
-                } catch (AuthException e) {
-                    log.debug("Access token already invalid or expired");
-                }
-            }
-
-            log.info("User {} logged out successfully", userId);
-
-        } catch (AuthException e) {
-            log.warn("Logout with invalid refresh token: {}", e.getMessage());
-            //cố gắng invalidate
-            invalidateAccessTokenRepository.saveInvalidToken(refreshToken);
-        }
-
+        tokenService.revoke(accessToken, refreshToken);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public String getAccessToken(String refreshToken) {
-        // Validate token
-        jwtTokenProvider.validateToken(refreshToken);
-
-        // Check blacklist
-        if (invalidateAccessTokenRepository.isTokenInvalidated(refreshToken)) {
-            throw new AuthException("Refresh token has been revoked");
-        }
-
-        Claims claims = jwtTokenProvider.getClaimsFromToken(refreshToken);
-
-        String tokenType = claims.get("type", String.class);
-        if (!TokenType.REFRESH.name().equals(tokenType)) {
-            throw new AuthException("Invalid token type");
-        }
-
-        String role = claims.get("role", String.class);
-        if (!UserRole.SYSTEM.name().equals(role)) {
-            throw new AuthException("Invalid token role. Only refresh tokens allowed");
-        }
-
-        UUID userId = claims.get("userId", UUID.class);
-        if (userId == null) {
-            throw new AuthException("User ID not found in token");
-        }
-
-        User user = userRepository.findUserById(userId)
-                .orElseThrow(() -> new AuthException("User not found"));
-
-        return jwtTokenProvider.generateAccessToken(user);
+        return tokenService.refreshAccessToken(refreshToken);
     }
 
     @Override
@@ -233,6 +173,8 @@ public class AuthServiceImpl implements AuthService {
 
         // Hủy mọi phiên đang chờ OTP, kể cả phiên đăng nhập bằng mật khẩu cũ
         sessionService.invalidateAllUserSessions(session.getUserId());
+        // Thiết bị đã đăng nhập từ trước phải đăng nhập lại
+        tokenService.revokeAllRefreshTokens(session.getUserId(), "PASSWORD_RESET");
 
         log.info("Password reset successfully for user: {}", session.getUserId());
 

@@ -5,10 +5,10 @@ import com.viet.aodai.auth.domain.dto.PendingAuthSession;
 import com.viet.aodai.auth.domain.enumeration.AuthStep;
 import com.viet.aodai.auth.domain.request.VerifyMfaRequest;
 import com.viet.aodai.auth.domain.response.AuthResponse;
-import com.viet.aodai.auth.domain.security.JwtTokenProvider;
 import com.viet.aodai.auth.domain.security.SessionService;
 import com.viet.aodai.auth.service.AuthStrategy;
 import com.viet.aodai.auth.service.MfaService;
+import com.viet.aodai.auth.service.TokenService;
 import com.viet.aodai.core.common.exception.AuthException;
 import com.viet.aodai.user.domain.entity.User;
 import com.viet.aodai.user.repository.UserRepository;
@@ -24,7 +24,7 @@ public class MfaVerificationStrategy implements AuthStrategy {
     private final SessionService sessionService;
     private final MfaService mfaService;
     private final UserRepository userRepository;
-    private final JwtTokenProvider jwtTokenProvider;
+    private final TokenService tokenService;
 
     @Override
     public AuthResponse execute(Object request) {
@@ -66,21 +66,12 @@ public class MfaVerificationStrategy implements AuthStrategy {
                     .sessionToken(verifyMfaRequest.getSessionToken())
                     .build();
         }
-            String accessToken = jwtTokenProvider.generateAccessToken(user);
-            String refreshToken = jwtTokenProvider.generateRefreshToken(user);
-
             // cleanup session
             sessionService.invalidateSession(verifyMfaRequest.getSessionToken());
 
             log.info("User {} successful authenticated", user.getUsername());
 
-            return AuthResponse.builder()
-                    .nextStep(AuthStep.COMPLETE)
-                    .message("Login successful")
-                    .accessToken(accessToken)
-                    .refreshToken(refreshToken)
-                    .mfaRequired(false)
-                    .build();
+            return tokenService.issueTokens(user);
 
 
 

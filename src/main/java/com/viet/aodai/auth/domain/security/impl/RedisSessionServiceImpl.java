@@ -7,11 +7,13 @@ import com.viet.aodai.auth.domain.security.SessionService;
 import com.viet.aodai.core.common.exception.TooManyRequestsException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -127,8 +129,13 @@ public class RedisSessionServiceImpl implements SessionService {
 
     // clean periodic
     @Override
+    @Scheduled(initialDelay = 10, fixedDelay = 10, timeUnit = TimeUnit.MINUTES)
     public void cleanupExpiredSession() {
         LocalDateTime now = LocalDateTime.now();
-        sessions.entrySet().removeIf(entry -> entry.getValue().getExpiresAt().isBefore(now));
+        sessions.forEach((sessionToken, session) -> {
+            if (session.getExpiresAt().isBefore(now)) {
+                invalidateSession(sessionToken);
+            }
+        });
     }
 }

@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 
 @Component
@@ -41,6 +42,7 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
                 .setClaims(claims) // phải gọi trước, vì setClaims() ghi đè cả subject
+                .setId(UUID.randomUUID().toString()) // dùng để thu hồi token
                 .setSubject(user.getUserId().toString())
                 .setIssuer(jwtProperties.getIssuer())
                 .setIssuedAt(now)
@@ -63,6 +65,7 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
                 .setClaims(claims) // phải gọi trước, vì setClaims() ghi đè cả subject
+                .setId(UUID.randomUUID().toString()) // dùng để thu hồi token
                 .setSubject(user.getUserId().toString())
                 .setIssuer(jwtProperties.getIssuer())
                 .setIssuedAt(now)

@@ -6,6 +6,7 @@ import com.viet.aodai.auth.domain.entity.RefreshToken;
 import com.viet.aodai.auth.domain.enumeration.TokenType;
 import com.viet.aodai.auth.domain.security.JwtProperties;
 import com.viet.aodai.auth.domain.security.JwtTokenProvider;
+import com.viet.aodai.auth.repository.InvalidateAccessTokenRepository;
 import com.viet.aodai.core.common.exception.AuthException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,8 @@ public class CustomJwtDecoder implements JwtDecoder {
 
     private final JwtProperties jwtProperties;
 
+    private final InvalidateAccessTokenRepository invalidateAccessTokenRepository;
+
     // volatile để đảm bảo visibility giữa các thread
     private volatile NimbusJwtDecoder jwtDecoder;
 
@@ -47,7 +50,13 @@ public class CustomJwtDecoder implements JwtDecoder {
             }
         }
         // decode instance do hàm createDecoder tạo ra
-        return localDecoder.decode(token);
+        Jwt jwt = localDecoder.decode(token);
+
+        // token đã đăng xuất vẫn đúng chữ ký và còn hạn, nên phải tra trong database
+        if (jwt.getId() == null || invalidateAccessTokenRepository.isTokenInvalidated(jwt.getId())) {
+            throw new BadJwtException("Token has been revoked");
+        }
+        return jwt;
     }
 
     private NimbusJwtDecoder createDecoder() {

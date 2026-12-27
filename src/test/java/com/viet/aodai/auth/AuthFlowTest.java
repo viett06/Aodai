@@ -57,6 +57,7 @@ class AuthFlowTest {
     @BeforeEach
     void registerAlice() throws Exception {
         jdbc.update("delete from mfa_otp");
+        jdbc.update("delete from refresh_tokens");
         jdbc.update("delete from users");
         userId = body(register("alice", "alice@example.com", PASSWORD, PASSWORD).andExpect(status().isOk()))
                 .get("userId").asText();
@@ -189,6 +190,17 @@ class AuthFlowTest {
         resetPassword(forgotPasswordSessionWithOtpSent(), "new-password", lastOtp()).andExpect(status().isOk());
 
         selectEmail(oldLogin).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resetPasswordRevokesOldRefreshTokens() throws Exception {
+        JsonNode tokens = body(verifyOtp(sessionWithOtpSent(), lastOtp()).andExpect(status().isOk()));
+        Map<String, String> request = Map.of("refreshToken", tokens.get("refreshToken").asText());
+        postJson("/api/v1/auth/refresh", request).andExpect(status().isOk());
+
+        resetPassword(forgotPasswordSessionWithOtpSent(), "new-password", lastOtp()).andExpect(status().isOk());
+
+        postJson("/api/v1/auth/refresh", request).andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -72,6 +72,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
     }
 
+    // 401 để frontend biết phải đăng nhập lại
+    @ExceptionHandler(InvalidTokenException.class)
+    public ResponseEntity<Map<String,String>> handleInvalidTokenException(InvalidTokenException ex){
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", ex.getMessage()));
+    }
+
     @ExceptionHandler(TooManyRequestsException.class)
     public ResponseEntity<Map<String,String>> handleTooManyRequestsException(TooManyRequestsException ex){
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of("message", ex.getMessage()));

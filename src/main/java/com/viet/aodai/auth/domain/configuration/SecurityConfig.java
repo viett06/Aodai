@@ -9,6 +9,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -25,6 +27,8 @@ public class SecurityConfig {
             "/api/v1/auth/login",
             "/api/v1/auth/mfa/select",
             "/api/v1/auth/mfa/verify",
+            "/api/v1/auth/refresh",
+            "/api/v1/auth/logout",
             "/api/v1/auth/forgot-password/initiate",
             "/api/v1/auth/forgot-password/select-mfa",
             "/api/v1/auth/forgot-password/complete"
@@ -70,13 +74,22 @@ public class SecurityConfig {
 
         // xac thuc token tren tưng request
         // xac thuc token
-        httpSecurity.oauth2ResourceServer(outh2 ->outh2.jwt(jwtConfigurer -> jwtConfigurer
+        httpSecurity.oauth2ResourceServer(outh2 ->outh2
+                .bearerTokenResolver(bearerTokenResolver())
+                .jwt(jwtConfigurer -> jwtConfigurer
                         .decoder(customJwtDecoder)
                         .jwtAuthenticationConverter(jwtConfigConverter.jwtAuthenticationConverter()))
                 // bat loi 401 o tang ngoai
                 .authenticationEntryPoint(jwtAuthenticationEntryPoint)
         );
         return httpSecurity.build();
+    }
+
+    // Frontend thường gắn sẵn access token vào mọi request. Các API /auth không cần token này,
+    // nếu vẫn kiểm tra thì token hết hạn sẽ làm chính API refresh bị 401
+    private static BearerTokenResolver bearerTokenResolver() {
+        DefaultBearerTokenResolver resolver = new DefaultBearerTokenResolver();
+        return request -> request.getRequestURI().startsWith("/api/v1/auth/") ? null : resolver.resolve(request);
     }
 
     @Bean

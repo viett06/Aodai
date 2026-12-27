@@ -1,0 +1,5 @@
+# chỉ cần pom.xml và src để build
+*
+!pom.xml
+!src
+src/test

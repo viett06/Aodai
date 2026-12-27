@@ -67,6 +67,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", ex.getMessage()));
     }
 
+    @ExceptionHandler(ImageStorageException.class)
+    public ResponseEntity<Map<String,String>> handleImageStorageException(ImageStorageException ex){
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
+    }
+
     @ExceptionHandler(InvalidOrderStateException.class)
     public ResponseEntity<Map<String,String>> handleInvalidOrderStateException(InvalidOrderStateException ex){
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", ex.getMessage()));

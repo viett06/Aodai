@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -23,8 +24,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.http.SdkHttpResponse;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
@@ -33,7 +34,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -44,7 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Admin tạo danh mục và sản phẩm qua HTTP; S3 được giả lập. */
-@SpringBootTest
+@SpringBootTest(properties = {"aws.access.key=test", "aws.secret.key=test",
+        "aws.region=ap-southeast-1", "aws.bucket.name=test-bucket"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ProductAdminTest {
@@ -70,9 +74,8 @@ class ProductAdminTest {
         adminToken = tokens.generateAccessToken(user("admin", UserRole.ADMIN));
         customerToken = tokens.generateAccessToken(user("alice", UserRole.CUSTOMER));
 
-        PutObjectResponse.Builder uploaded = PutObjectResponse.builder();
-        uploaded.sdkHttpResponse(SdkHttpResponse.builder().statusCode(200).build());
-        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenReturn(uploaded.build());
+        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenReturn(PutObjectResponse.builder().build());
     }
 
     @Test
@@ -109,7 +112,9 @@ class ProductAdminTest {
         verify(s3).putObject(upload.capture(), any(RequestBody.class));
         assertThat(upload.getValue().key()).endsWith(".png");
         assertThat(upload.getValue().contentType()).isEqualTo("image/png");
-        assertThat(url).endsWith(upload.getValue().key());
+        assertThat(upload.getValue().acl()).isNull();
+        assertThat(url).isEqualTo("https://test-bucket.s3.ap-southeast-1.amazonaws.com/" + upload.getValue().key());
+        verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
@@ -152,10 +157,31 @@ class ProductAdminTest {
         when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
                 .thenThrow(SdkClientException.create("S3 is down"));
 
-        createProduct(adminToken, PNG, form(categoryId)).andExpect(status().isInternalServerError());
+        createProduct(adminToken, PNG, form(categoryId)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").isNotEmpty());
 
         assertThat(count("products")).isZero();
         assertThat(count("inventory")).isZero();
+    }
+
+    @Test
+    void uploadedImageIsDeletedWhenDatabaseFails() throws Exception {
+        long categoryId = createCategory();
+        jdbc.execute("alter table inventory add constraint fail_on_7777 check (quantity <> 7777)");
+        try {
+            assertThatThrownBy(() -> createProduct(adminToken, PNG, form(categoryId, "quantity", "7777")))
+                    .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                    .hasCauseInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            jdbc.execute("alter table inventory drop constraint fail_on_7777");
+        }
+
+        ArgumentCaptor<PutObjectRequest> upload = ArgumentCaptor.forClass(PutObjectRequest.class);
+        ArgumentCaptor<DeleteObjectRequest> delete = ArgumentCaptor.forClass(DeleteObjectRequest.class);
+        verify(s3).putObject(upload.capture(), any(RequestBody.class));
+        verify(s3).deleteObject(delete.capture());
+        assertThat(delete.getValue().key()).isEqualTo(upload.getValue().key());
+        assertThat(count("products")).isZero();
     }
 
     @Test

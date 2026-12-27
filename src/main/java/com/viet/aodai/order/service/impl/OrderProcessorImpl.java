@@ -2,6 +2,8 @@ package com.viet.aodai.order.service.impl;
 
 import com.viet.aodai.order.domain.entity.Order;
 import com.viet.aodai.order.domain.entity.OrderHistory;
+import com.viet.aodai.order.domain.entity.OrderItem;
+import com.viet.aodai.order.domain.enumeration.CancelledByType;
 import com.viet.aodai.order.domain.enumeration.OrderStatus;
 import com.viet.aodai.order.repository.OrderHistoryRepository;
 import com.viet.aodai.order.repository.OrderRepository;
@@ -9,6 +11,7 @@ import com.viet.aodai.order.service.OrderProcessor;
 import com.viet.aodai.payment.domain.entity.Payment;
 import com.viet.aodai.payment.domain.enumeration.PaymentStatus;
 import com.viet.aodai.payment.repository.PaymentRepository;
+import com.viet.aodai.product.repository.InventoryRepository;
 import com.viet.aodai.user.domain.enumeration.UserRole;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 
 @Service
 @RequiredArgsConstructor
@@ -24,21 +28,15 @@ public class OrderProcessorImpl implements OrderProcessor {
     private final OrderRepository orderRepository;
     private final OrderHistoryRepository orderHistoryRepository;
     private final PaymentRepository paymentRepository;
+    private final InventoryRepository inventoryRepository;
 
     @Override
     @Transactional
-    public Order processPaymentResult(Payment payment, PaymentStatus paymentStatus) {
+    public Order processPaymentResult(Payment payment, PaymentStatus paymentStatus, String transactionId) {
         Order order = payment.getOrder();
 
-        // tránh xử lý duplicate
-        if (order.getStatus() != OrderStatus.PENDING) {
-            log.warn("Order {} already processed, current status: {}",
-                    order.getId(), order.getStatus());
-            return order;
-        }
-
         if (paymentStatus == PaymentStatus.COMPLETED){
-            return handlePaymentSuccess(order, payment);
+            return handlePaymentSuccess(order, payment, transactionId);
         }else if (paymentStatus == PaymentStatus.FAILED){
             return handlePaymentFailure(order, payment);
         }
@@ -101,55 +99,75 @@ public class OrderProcessorImpl implements OrderProcessor {
 
     }
 
-    private Order handlePaymentSuccess(Order order, Payment payment){
+    @Override
+    @Transactional
+    public void cancelOrder(Order order, Payment payment, PaymentStatus paymentStatus,
+                            CancelledByType cancelledBy, String changedBy, String reason) {
+        OrderHistory history = order.changeStatus(OrderStatus.CANCELLED, changedBy, reason);
+        orderHistoryRepository.save(history);
 
-        OrderStatus oldStatus = order.getStatus();
+        order.setCancelledBy(cancelledBy);
+        order.setCancelReason(reason);
+        order.setCancelDate(LocalDateTime.now());
+        orderRepository.save(order);
 
-        order.setStatus(OrderStatus.PROCESSING_FINISH);
+        if (payment.getStatus() == PaymentStatus.PENDING) {
+            payment.setStatus(paymentStatus);
+            paymentRepository.save(payment);
+        }
+
+        order.getItems().stream()
+                .sorted(Comparator.comparing((OrderItem item) -> item.getProduct().getId()))
+                .forEach(item -> inventoryRepository.increaseStock(item.getProduct().getId(), item.getQuantity()));
+    }
+
+    private Order handlePaymentSuccess(Order order, Payment payment, String transactionId){
+        // Khách trả thêm lần nữa bằng link cũ. Giữ giao dịch đầu, ghi lại giao dịch này để hoàn tiền
+        if (payment.getStatus() == PaymentStatus.COMPLETED && payment.getTransactionId() != null) {
+            log.error("Order {} was paid twice, transaction {} needs a refund", order.getOrderNumber(), transactionId);
+            return addHistory(order, order.getStatus(),
+                    "Paid twice, refund needed for transaction " + transactionId);
+        }
 
         payment.setStatus(PaymentStatus.COMPLETED);
+        payment.setTransactionId(transactionId);
         payment.setPaymentDate(LocalDateTime.now());
         paymentRepository.save(payment);
 
-       OrderHistory history = OrderHistory.builder()
-               .order(order)
-               .oldStatus(oldStatus)
-               .newStatus(OrderStatus.PROCESSING_FINISH)
-               .changedBy(UserRole.SYSTEM.name())
-               .notes("Payment completed via " + payment.getPaymentMethod())
-               .build();
-       orderHistoryRepository.save(history);
-       order.getHistory().add(history);
+        // Tiền về sau khi đơn đã hủy: hàng đã trả về kho và có thể đã bán, nên không mở lại đơn
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            log.error("Order {} was paid after being cancelled, transaction {} needs a refund",
+                    order.getOrderNumber(), transactionId);
+            return addHistory(order, OrderStatus.CANCELLED,
+                    "Paid after the order was cancelled, refund needed for transaction " + transactionId);
+        }
 
         log.info("Payment completed for order: {}, payment: {}",
                 order.getOrderNumber(), payment.getId());
 
-        return orderRepository.save(order);
+        // Admin có thể đã xác nhận hoặc giao đơn trước khi tiền về
+        OrderStatus newStatus = order.getStatus() == OrderStatus.PENDING
+                ? OrderStatus.PROCESSING_FINISH
+                : order.getStatus();
+        return addHistory(order, newStatus, "Payment completed via " + payment.getPaymentMethod());
     }
 
     private Order handlePaymentFailure(Order order, Payment payment){
-
-        OrderStatus oldStatus = order.getStatus();
-
-        order.setStatus(OrderStatus.CANCELLED);
-
-        payment.setStatus(PaymentStatus.FAILED);
-        payment.setPaymentDate(LocalDateTime.now());
-        paymentRepository.save(payment);
-
-        OrderHistory history = OrderHistory.builder()
-                .order(order)
-                .oldStatus(oldStatus)
-                .newStatus(OrderStatus.CANCELLED)
-                .changedBy(UserRole.SYSTEM.name())
-                .notes("Payment failed via " + payment.getPaymentMethod())
-                .build();
-        orderHistoryRepository.save(history);
-        order.getHistory().add(history);
-
         log.warn("Payment failed for order: {}, payment: {}",
                 order.getOrderNumber(), payment.getId());
 
+        if (order.getStatus() == OrderStatus.PENDING) {
+            cancelOrder(order, payment, PaymentStatus.FAILED, CancelledByType.SYSTEM, UserRole.SYSTEM.name(),
+                    "Payment failed via " + payment.getPaymentMethod());
+            return order;
+        }
+        payment.setStatus(PaymentStatus.FAILED);
+        paymentRepository.save(payment);
+        return order;
+    }
+
+    private Order addHistory(Order order, OrderStatus newStatus, String notes) {
+        orderHistoryRepository.save(order.changeStatus(newStatus, UserRole.SYSTEM.name(), notes));
         return orderRepository.save(order);
     }
 }

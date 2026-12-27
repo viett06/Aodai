@@ -31,10 +31,13 @@ public class SecurityConfig {
             "/api/v1/auth/logout",
             "/api/v1/auth/forgot-password/initiate",
             "/api/v1/auth/forgot-password/select-mfa",
-            "/api/v1/auth/forgot-password/complete"
+            "/api/v1/auth/forgot-password/complete",
+            "/api/payment/webhook/momo" // cổng thanh toán không đăng nhập, xác thực bằng chữ ký
     };
     private static String[] PUBLIC_GET_ENDPOINTS ={
-            "/api/v1/products/search"
+            "/api/v1/products/search",
+            "/api/payment/webhook/vnpay",
+            "/api/payment/return/*"
     };
 
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;

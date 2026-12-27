@@ -28,13 +28,4 @@ public interface OrderRepository extends JpaRepository<Order,Long>, OrderReposit
             nativeQuery = true
     )
     Optional<Order> findOrderByCreated_at();
-
-    @Query(
-            value = """
-                    SELECT * FROM orders o
-                    WHERE o.payment = :paymentId
-                    """,
-            nativeQuery = true
-    )
-    Optional<Order> findOrderByPaymentId(@Param("paymentId") Long paymentId);
 }

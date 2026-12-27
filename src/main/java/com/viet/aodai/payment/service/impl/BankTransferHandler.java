@@ -1,35 +1,24 @@
 package com.viet.aodai.payment.service.impl;
 
+import com.viet.aodai.core.common.exception.PaymentGatewayException;
 import com.viet.aodai.payment.domain.entity.Payment;
 import com.viet.aodai.payment.domain.enumeration.PaymentMethod;
-import com.viet.aodai.payment.domain.response.CallBackResult;
 import com.viet.aodai.payment.service.PaymentGatewayHandler;
-import lombok.RequiredArgsConstructor;
-
-
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import java.time.LocalDateTime;
 
-import java.util.Map;
-import java.util.Objects;
-
+/**
+ * Chuyển khoản bằng mã VietQR. Link ảnh QR tự ghép được, không phải gọi API.
+ * Ngân hàng không báo về nên admin xem sao kê rồi xác nhận bằng confirm-manual.
+ */
 @Component
-@RequiredArgsConstructor
 public class BankTransferHandler implements PaymentGatewayHandler {
 
-    private final RestTemplate restTemplate;
-
-    @Value("${spring.vietqr.apiUrl}")
-    private String vietQrApiUrl;
-    @Value("${spring.vietqr.clientId}")
-    private String clientId;
-    @Value("${spring.vietqr.apiKey}")
-    private String apiKey;
+    @Value("${spring.vietqr.imageUrl}")
+    private String imageUrl;
     @Value("${spring.vietqr.bankId}")
     private String bankId;
     @Value("${spring.vietqr.accountNo}")
@@ -37,42 +26,29 @@ public class BankTransferHandler implements PaymentGatewayHandler {
     @Value("${spring.vietqr.accountName}")
     private String accountName;
 
-
     @Override
     public PaymentMethod supportedMethod() {
         return PaymentMethod.BANK_TRANSFER;
     }
 
     @Override
-    public String initiate(Payment payment, String returnUrlBase, String ipnUrlBase) {
-        Map<String, Object> payload = Map.of(
-                "accountNo", accountNo,
-                "accountName", accountName,
-                "accId",  bankId,
-                "addInfo", "thanh toán đơn hàng" + payment.getOrder().getId(),
-                "amount", payment.getAmount().intValue(),
-                "template", "compact"
-        );
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("x-xclient-id", clientId);
-        headers.set("x-api-key", apiKey);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
-
-        Map response = restTemplate.postForObject(vietQrApiUrl, entity, Map.class);
-
-        String qrUrl = (String) ((Map) response.get("data")).get("qrDataUrl");
-
-        payment.setNoteContent("Thanh toán đơn hàng "+ payment.getOrder().getId());
-
-        return qrUrl;
-
+    public void requireConfigured() {
+        if (bankId.isBlank() || accountNo.isBlank()) {
+            throw new PaymentGatewayException("Bank transfer is not configured");
+        }
     }
 
     @Override
-    public CallBackResult processWebhook(Map<String, String> params) {
-        throw new UnsupportedOperationException("Bank Transfer không hỗ trợ webhook - dùng admin confirm");
+    public String initiate(Payment payment, String reference, String returnUrl, LocalDateTime expiresAt) {
+        // Nội dung chuyển khoản là mã đơn hàng, để admin tìm được đơn từ sao kê
+        return UriComponentsBuilder.fromUriString(imageUrl)
+                .pathSegment("{bankId}-{accountNo}-compact2.svg")
+                .queryParam("amount", "{amount}")
+                .queryParam("addInfo", "{addInfo}")
+                .queryParam("accountName", "{accountName}")
+                .encode()
+                .buildAndExpand(bankId, accountNo, payment.getAmount().toBigInteger(),
+                        payment.getNoteContent(), accountName)
+                .toUriString();
     }
 }

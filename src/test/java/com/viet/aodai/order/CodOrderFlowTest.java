@@ -132,6 +132,19 @@ class CodOrderFlowTest {
         assertThat(stock(redDress)).isEqualTo(5);
     }
 
+    // Cổng thanh toán chưa có key (cấu hình của profile test) thì không được tạo đơn rồi giữ kho
+    @Test
+    void unconfiguredGatewaysAreRejected() throws Exception {
+        for (String method : List.of("VNPAY", "MOMO", "BANK_TRANSFER")) {
+            send(post("/api/v1/orders/direct"), aliceToken, Map.of("productId", redDress, "quantity", 1,
+                    "shippingAddress", "Ha Noi", "paymentMethod", method))
+                    .andExpect(status().isServiceUnavailable());
+        }
+
+        assertThat(count("orders")).isZero();
+        assertThat(stock(redDress)).isEqualTo(5);
+    }
+
     @Test
     void onlyOwnerCanReorder() throws Exception {
         long orderId = placeOrder(aliceToken, redDress, 1);

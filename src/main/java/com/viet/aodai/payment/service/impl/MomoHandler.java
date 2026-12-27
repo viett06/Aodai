@@ -1,29 +1,35 @@
 package com.viet.aodai.payment.service.impl;
 
-import com.nimbusds.jose.crypto.impl.HMAC;
+import com.viet.aodai.core.common.exception.PaymentGatewayException;
 import com.viet.aodai.payment.domain.entity.Payment;
 import com.viet.aodai.payment.domain.enumeration.PaymentMethod;
 import com.viet.aodai.payment.domain.enumeration.PaymentStatus;
 import com.viet.aodai.payment.domain.response.CallBackResult;
 import com.viet.aodai.payment.service.PaymentGatewayHandler;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
+/** Ví MoMo (captureWallet): https://developers.momo.vn/v3/docs/payment/api/wallet/onetime/ */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class MomoHandler implements PaymentGatewayHandler {
+    private static final String ALGORITHM = "HmacSHA256";
+    // Các trường MoMo ký trong kết quả trả về, ngoài accessKey
+    private static final List<String> SIGNED_FIELDS = List.of("amount", "extraData", "message", "orderId",
+            "orderInfo", "orderType", "partnerCode", "payType", "requestId", "responseTime", "resultCode", "transId");
+
     private final RestTemplate restTemplate;
 
     @Value("${spring.momo.endpoint}")
@@ -34,6 +40,10 @@ public class MomoHandler implements PaymentGatewayHandler {
     private String accessKey;
     @Value("${spring.momo.secretKey}")
     private String secretKey;
+    @Value("${spring.momo.returnUrl}")
+    private String defaultReturnUrl;
+    @Value("${spring.momo.ipnUrl}")
+    private String ipnUrl;
 
     @Override
     public PaymentMethod supportedMethod() {
@@ -41,86 +51,68 @@ public class MomoHandler implements PaymentGatewayHandler {
     }
 
     @Override
-    public String initiate(Payment payment, String returnUrlBase, String ipnUrlBase) {
-        // Build payload theo doc MoMo (v2)
-        String requestId = UUID.randomUUID().toString();
-        String orderId = payment.getId().toString();
-        Long amount = payment.getAmount().longValue();
+    public void requireConfigured() {
+        if (partnerCode.isBlank() || accessKey.isBlank() || secretKey.isBlank()) {
+            throw new PaymentGatewayException("MoMo is not configured");
+        }
+    }
 
-        String rawSignature = "accessKey" + accessKey + "&amount=" + amount + "&extraData=" + "" +"&ipnUrl=" + ipnUrlBase +
-                "&orderId=" + orderId + "&orderInfo=Thanh toan don hang " + payment.getOrder().getId() +
-                "&partnerCode=" + partnerCode + "&redirectUrl=" + returnUrlBase + "&requestId=" + requestId +
-                "&requestType=captureWallet";
-
-        String signature = hmacSHA256(secretKey,rawSignature);
-
-        Map<String, Object> payload = new HashMap<>();
+    // MoMo captureWallet không có tham số hạn thanh toán nên không dùng expiresAt
+    @Override
+    public String initiate(Payment payment, String reference, String returnUrl, LocalDateTime expiresAt) {
+        Map<String, Object> payload = new TreeMap<>(); // chữ ký ghép các trường theo tên từ a đến z
         payload.put("partnerCode", partnerCode);
-        payload.put("partnerName", "Your Shop Name");
-        payload.put("storeId", partnerCode);
         payload.put("requestType", "captureWallet");
-        payload.put("ipnUrl", ipnUrlBase);
-        payload.put("redirectUrl", returnUrlBase);
-        payload.put("orderId", orderId);
-        payload.put("amount", amount);
-        payload.put("lang", "vi");
-        payload.put("orderInfo", "Thanh toan don hang " + payment.getOrder().getId());
-        payload.put("requestId", requestId);
+        payload.put("ipnUrl", ipnUrl);
+        payload.put("redirectUrl", returnUrl != null ? returnUrl : defaultReturnUrl);
+        payload.put("orderId", reference);
+        payload.put("requestId", reference);
+        payload.put("amount", payment.getAmount().longValue());
+        payload.put("orderInfo", "Thanh toan don hang " + payment.getOrder().getOrderNumber());
         payload.put("extraData", "");
-        payload.put("signature", signature);
+        payload.put("signature", HmacSigner.sign(ALGORITHM, secretKey, toRawSignature(payload)));
+        payload.put("lang", "vi"); // không nằm trong chữ ký
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
-
-        Map response = restTemplate.postForObject(endpoint, entity, Map.class);
-
-        return (String) response.get("payUrl");  // Redirect URL từ MoMo
-
+        Map<?, ?> response;
+        try {
+            response = restTemplate.postForObject(endpoint, payload, Map.class);
+        } catch (RestClientException e) {
+            throw new PaymentGatewayException("Cannot connect to MoMo", e);
+        }
+        if (response == null || !Integer.valueOf(0).equals(response.get("resultCode"))
+                || !(response.get("payUrl") instanceof String payUrl)) {
+            log.error("MoMo rejected payment {}: {}", reference, response);
+            throw new PaymentGatewayException("MoMo rejected the payment request");
+        }
+        return payUrl;
     }
 
     @Override
     public CallBackResult processWebhook(Map<String, String> params) {
-        // Verify signature theo doc MoMo
-        String rawSignature = "accessKey=" + accessKey + "&amount=" + params.get("amount") + "&extraData=" + params.get("extraData") +
-                "&message=" + params.get("message") + "&orderId=" + params.get("orderId") + "&orderInfo=" + params.get("orderInfo") +
-                "&orderType=" + params.get("orderType") + "&partnerCode=" + params.get("partnerCode") + "&payType=" + params.get("payType") +
-                "&requestId=" + params.get("requestId") + "&responseTime=" + params.get("responseTime") + "&resultCode=" + params.get("resultCode") +
-                "&transId=" + params.get("transId");
+        Map<String, Object> signedParams = new TreeMap<>();
+        SIGNED_FIELDS.forEach(field -> signedParams.put(field, params.getOrDefault(field, "")));
 
-        String calculatedSignature = hmacSHA256(secretKey, rawSignature);
-
-        boolean isValid = calculatedSignature.equals(params.get("signature"));
-
-        Long paymentId = Long.parseLong(params.get("orderId"));
-
-        String resultCode = params.get("resultCode");
-
-        PaymentStatus newStatus = "0".equals(resultCode) ? PaymentStatus.COMPLETED : PaymentStatus.FAILED;
+        if (!HmacSigner.matches(ALGORITHM, secretKey, toRawSignature(signedParams), params.get("signature"))) {
+            return CallBackResult.invalid();
+        }
 
         return CallBackResult.builder()
-                .paymentId(paymentId)
-                .newStatus(newStatus)
+                .isValid(true)
+                .newStatus(switch (params.get("resultCode")) {
+                    case "0" -> PaymentStatus.COMPLETED;
+                    case "9000" -> PaymentStatus.PENDING; // MoMo mới giữ tiền, chưa thu
+                    default -> PaymentStatus.FAILED;
+                })
                 .transactionId(params.get("transId"))
                 .reference(params.get("orderId"))
-                .isValid(isValid)
+                .amount(new BigDecimal(params.get("amount")))
                 .build();
     }
 
-    private String hmacSHA256(String key, String data){
-        try {
-            Mac sha256Hmac = Mac.getInstance("HmacSHA256");
-            SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-            sha256Hmac.init(secretKey);
-            byte[] macData = sha256Hmac.doFinal(data.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte item : macData) {
-                sb.append(Integer.toHexString((item & 0xff) | 0x100).substring(1));
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            throw new RuntimeException("Error calculating HMAC SHA256", e);
-        }
+    // accessKey luôn đứng đầu, đúng thứ tự a đến z
+    private String toRawSignature(Map<String, Object> sortedFields) {
+        return "accessKey=" + accessKey + sortedFields.entrySet().stream()
+                .map(field -> "&" + field.getKey() + "=" + field.getValue())
+                .collect(Collectors.joining());
     }
 }

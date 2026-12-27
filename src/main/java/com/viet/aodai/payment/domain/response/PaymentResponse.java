@@ -19,6 +19,8 @@ public class PaymentResponse {
     private PaymentMethod paymentMethod;
     private BigDecimal amount;
     private PaymentStatus status;
+    // Link sang VNPay/MoMo, hoặc link ảnh QR khi chuyển khoản
+    private String url;
     private LocalDateTime paymentDate;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

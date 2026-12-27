@@ -4,10 +4,10 @@ import com.viet.aodai.cart.domain.entity.Cart;
 import com.viet.aodai.cart.repository.CartRepository;
 import com.viet.aodai.core.common.exception.AuthException;
 import com.viet.aodai.core.common.exception.InvalidOrderStateException;
+import com.viet.aodai.core.common.exception.PaymentGatewayException;
 import com.viet.aodai.core.common.exception.UserNotFoundException;
 import com.viet.aodai.order.domain.entity.Order;
 import com.viet.aodai.order.domain.entity.OrderHistory;
-import com.viet.aodai.order.domain.entity.OrderItem;
 import com.viet.aodai.order.domain.enumeration.CancelledByType;
 import com.viet.aodai.order.domain.enumeration.OrderStatus;
 import com.viet.aodai.order.domain.mapper.OrderHistoryMapper;
@@ -25,12 +25,9 @@ import com.viet.aodai.payment.domain.entity.Payment;
 import com.viet.aodai.payment.domain.enumeration.PaymentMethod;
 import com.viet.aodai.payment.domain.enumeration.PaymentStatus;
 import com.viet.aodai.payment.domain.mapper.PaymentMapper;
-import com.viet.aodai.payment.domain.request.PaymentInitiateRequest;
-import com.viet.aodai.payment.domain.response.PaymentInitiateResponse;
 import com.viet.aodai.payment.repository.PaymentRepository;
 import com.viet.aodai.payment.service.PaymentService;
 import com.viet.aodai.product.domain.entity.Product;
-import com.viet.aodai.product.repository.InventoryRepository;
 import com.viet.aodai.user.domain.entity.User;
 import com.viet.aodai.user.domain.enumeration.UserRole;
 import com.viet.aodai.user.repository.UserRepository;
@@ -38,19 +35,19 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiFunction;
 
 @Service
-@Transactional
 @RequiredArgsConstructor
 @Slf4j
 public class OrderServiceImpl implements OrderService {
-    private final InventoryRepository inventoryRepository;
     private final OrderCreationService orderCreationService;
     private final OrderProcessor orderProcessor;
     private final CartRepository cartRepository;
@@ -59,105 +56,65 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final OrderHistoryRepository orderHistoryRepository;
     private final PaymentRepository paymentRepository;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     public OrderResponse createOrderFromCart(UUID userId, OrderRequest request, String returnUrl) {
         log.info("Creating order from cart for user: {}", userId);
 
-        // 1. Validate user
-        User user = validateUser(userId);
+        return placeOrder(userId, request.getPaymentMethod(), returnUrl, (user, orderNumber) -> {
+            Cart cart = cartRepository.findCartByUserId(userId)
+                    .orElseThrow(() -> new AuthException("Cart not found for user: " + userId));
 
-        // 2. Get and validate cart
-        Cart cart = cartRepository.findCartByUserId(userId)
-                .orElseThrow(() -> new AuthException("Cart not found for user: " + userId));
-
-        if (cart.getItems().isEmpty()) {
-            throw new AuthException("Cart is empty");
-        }
-
-        // 3. Generate order number
-        String orderNumber = generateOrderNumber();
-
-        // 4. Create order with all items
-        Order order = orderCreationService.createOrderFromCart(user, cart, request, orderNumber);
-
-        // 5. Create payment record
-        Payment payment = orderCreationService.createPayment(order, request.getPaymentMethod());
-        order.setPayment(payment);
-
-        // 6. Initialize payment with payment service
-        // nếu lad các phương thức external payment thì sẽ được webhook xử lý handleWebhook luôn sau khi xong order không cần xử lý internal backend
-        PaymentInitiateResponse paymentInitiateResponse;
-        try {
-            paymentInitiateResponse = initializePayment(payment, returnUrl);
-        } catch (Exception e) {
-            log.error("Payment initiation failed for order: {}", orderNumber, e);
-            //Rollback transaction
-            throw new AuthException("Payment initiation failed: " + e.getMessage());
-        }
-        // 7. Process payment based on type
-        processPaymentBasedOnType(order, payment, paymentInitiateResponse);
-
-        // 8. Build and return response
-        return buildOrderResponse(order);
-
+            if (cart.getItems().isEmpty()) {
+                throw new AuthException("Cart is empty");
+            }
+            return orderCreationService.createOrderFromCart(user, cart, request, orderNumber);
+        });
     }
 
     @Override
-    @Transactional
     public OrderResponse createDirectOrder(UUID userId, DirectOrderRequest request, String returnUrl) {
-
-        User user = validateUser(userId);
-
-        String orderNumber = generateOrderNumber();
-
-        Order order = orderCreationService.createDirectOrder(user, request, orderNumber);
-
-        Payment payment = orderCreationService.createPayment(order, request.getPaymentMethod());
-        order.setPayment(payment);
-
-        PaymentInitiateResponse paymentInitiateResponse;
-        try {
-            paymentInitiateResponse = initializePayment(payment, returnUrl);
-        } catch (Exception e) {
-            log.error("Payment initiation failed for order: {}", orderNumber, e);
-            //Rollback transaction
-            throw new AuthException("Payment initiation failed: " + e.getMessage());
-        }
-
-        processPaymentBasedOnType(order, payment, paymentInitiateResponse);
-
-        return buildOrderResponse(order);
+        return placeOrder(userId, request.getPaymentMethod(), returnUrl, (user, orderNumber) ->
+                orderCreationService.createDirectOrder(user, request, orderNumber));
     }
 
     @Override
-    @Transactional
     public OrderResponse reOrder(UUID userId, Long sourceOrderId, String returnUrl, PaymentMethod paymentMethod) {
-        User user = validateUser(userId);
+        return placeOrder(userId, paymentMethod, returnUrl, (user, orderNumber) ->
+                orderCreationService.reOrder(user, sourceOrderId, orderNumber));
+    }
 
-        String orderNumber = generateOrderNumber();
+    // Các bước chung của 3 cách đặt hàng, chỉ khác nhau ở createOrder
+    private OrderResponse placeOrder(UUID userId, PaymentMethod paymentMethod, String returnUrl,
+                                     BiFunction<User, String, Order> createOrder) {
+        // Phương thức không dùng được thì báo ngay, chưa tạo đơn và trừ kho
+        paymentService.requireAvailable(paymentMethod);
 
-        Order order = orderCreationService.reOrder(user, sourceOrderId, orderNumber);
+        Order order = transactionTemplate.execute(status -> {
+            User user = validateUser(userId);
+            Order newOrder = createOrder.apply(user, generateOrderNumber());
 
-        Payment payment = orderCreationService.createPayment(order, paymentMethod);
-        order.setPayment(payment);
+            Payment payment = orderCreationService.createPayment(newOrder, paymentMethod);
+            newOrder.setPayment(payment);
 
-        PaymentInitiateResponse paymentInitiateResponse;
+            return paymentMethod.isOnline()
+                    ? orderProcessor.handleRedirectPayment(newOrder, payment)
+                    : orderProcessor.handleImmediatePayment(newOrder, payment);
+        });
+
+        // Đơn đã được lưu rồi mới gọi cổng thanh toán, để không khóa kho trong lúc chờ
+        return buildOrderResponse(order, createPaymentUrl(order.getPayment(), returnUrl));
+    }
+
+    // Cổng thanh toán lỗi thì vẫn giữ đơn: url là null, khách gọi /api/payment/initiate để lấy link mới
+    private String createPaymentUrl(Payment payment, String returnUrl) {
         try {
-            paymentInitiateResponse = initializePayment(payment, returnUrl);
-        } catch (Exception e) {
-            log.error("Payment initiation failed for order: {}", orderNumber, e);
-            //Rollback transaction
-            throw new AuthException("Payment initiation failed: " + e.getMessage());
+            return paymentService.initiatePayment(payment, returnUrl).getUrl();
+        } catch (PaymentGatewayException e) {
+            log.error("Cannot create payment url for payment {}", payment.getId(), e);
+            return null;
         }
-
-        processPaymentBasedOnType(order, payment, paymentInitiateResponse);
-
-
-        return buildOrderResponse(order);
-
-
-
     }
 
     @Override
@@ -175,7 +132,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new AuthException("Payment not found"));
 
         if (newOrderStatus == OrderStatus.CANCELLED) {
-            cancel(order, payment, CancelledByType.ADMIN, UserRole.ADMIN.name(),
+            orderProcessor.cancelOrder(order, payment, PaymentStatus.CANCELED, CancelledByType.ADMIN, UserRole.ADMIN.name(),
                     note != null ? note : "Cancelled by admin");
             return;
         }
@@ -228,30 +185,10 @@ public class OrderServiceImpl implements OrderService {
             );
         }
 
-        cancel(order, payment, CancelledByType.USER, user.getRole().name(),
+        orderProcessor.cancelOrder(order, payment, PaymentStatus.CANCELED, CancelledByType.USER, user.getRole().name(),
                 notes != null ? notes : "Cancelled by user");
 
         log.info("Order {} cancelled by user {}", orderId, userId);
-    }
-
-    // Dùng chung cho khách và admin: đổi trạng thái, hủy payment đang chờ, trả hàng về kho
-    private void cancel(Order order, Payment payment, CancelledByType cancelledBy, String changedBy, String reason) {
-        OrderHistory history = order.changeStatus(OrderStatus.CANCELLED, changedBy, reason);
-        orderHistoryRepository.save(history);
-
-        order.setCancelledBy(cancelledBy);
-        order.setCancelReason(reason);
-        order.setCancelDate(LocalDateTime.now());
-        orderRepository.save(order);
-
-        if (payment.getStatus() == PaymentStatus.PENDING) {
-            payment.setStatus(PaymentStatus.CANCELED);
-            paymentRepository.save(payment);
-        }
-
-        order.getItems().stream()
-                .sorted(Comparator.comparing((OrderItem item) -> item.getProduct().getId()))
-                .forEach(item -> inventoryRepository.increaseStock(item.getProduct().getId(), item.getQuantity()));
     }
 
     private User validateUser(UUID userId){
@@ -269,12 +206,13 @@ public class OrderServiceImpl implements OrderService {
         return user;
     }
 
-    private OrderResponse buildOrderResponse(Order order) {
+    private OrderResponse buildOrderResponse(Order order, String paymentUrl) {
         OrderResponse response = OrderMapper.toOrderResponse(order);
 
         // Set payment info
         if (order.getPayment() != null) {
             response.setPaymentResponse(PaymentMapper.toPaymentResponse(order.getPayment()));
+            response.getPaymentResponse().setUrl(paymentUrl);
         }
 
         // Set order items
@@ -301,59 +239,5 @@ public class OrderServiceImpl implements OrderService {
 
      private record OrderItemData(Product product, Integer quantity,
                                   BigDecimal unitPrice, BigDecimal totalPrice){};
-
-
-    private PaymentInitiateResponse initializePayment(Payment payment, String returnUrl) {
-        Order order = payment.getOrder();
-        if (order == null) {
-            throw new IllegalStateException("Payment has no associated order");
-        }
-
-        PaymentInitiateRequest paymentRequest = PaymentInitiateRequest.builder()
-                .orderId(order.getId())
-                .paymentMethod(payment.getPaymentMethod())
-                .returnUrl(returnUrl)
-                .build();
-
-        return paymentService.initiatePayment(paymentRequest);
-    }
-
-    private void processPaymentBasedOnType(Order order, Payment payment,
-                                           PaymentInitiateResponse paymentResponse) {
-        PaymentMethod paymentMethod = payment.getPaymentMethod();
-
-        // Handle immediate payments (COD, BANK_TRANSFER)
-        if (isImmediatePayment(paymentMethod)) {
-            orderProcessor.handleImmediatePayment(order, payment);
-
-            // For BANK_TRANSFER, set QR URL
-            if (paymentMethod == PaymentMethod.BANK_TRANSFER) {
-                // bỏ cũng được
-                payment.setQrUrl(paymentResponse.getUrl());
-                paymentRepository.save(payment);
-            }
-        }
-        // Handle redirect payments
-        else {
-            //orderProcessor.handleRedirectPayment(order, payment);
-
-            // Process payment gateway if needed
-            //processPaymentGateway(paymentResponse.getAction());
-
-            orderProcessor.handleRedirectPayment(order, payment);
-
-            // xư lý case khi người dùng bỏ giở thanh toán
-            log.info("Redirect payment initiated for order: {}, waiting for webhook",
-                    order.getOrderNumber());
-        }
-
-        // Save final state
-        orderRepository.save(order);
-    }
-
-    private boolean isImmediatePayment(PaymentMethod paymentMethod) {
-        return paymentMethod == PaymentMethod.COD ||
-                paymentMethod == PaymentMethod.BANK_TRANSFER;
-    }
 
 }

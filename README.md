@@ -21,7 +21,7 @@ Backend cho cửa hàng áo dài: tài khoản, sản phẩm, giỏ hàng, đặ
 - **Sản phẩm:** tìm kiếm, lọc theo giá, hãng, danh mục và tồn kho. Admin tạo danh mục và sản phẩm kèm ảnh lưu trên S3.
 - **Giỏ hàng:** thêm, đổi số lượng, xóa; báo khi kho không còn đủ.
 - **Đơn hàng:** đặt từ giỏ, mua ngay, đặt lại đơn cũ, hủy đơn. Kho được trừ khi đặt và hoàn lại khi hủy, kể cả khi nhiều người đặt cùng lúc.
-- **Thanh toán:** COD. VNPay, MoMo và chuyển khoản VietQR đang phát triển.
+- **Thanh toán:** COD, VNPay, MoMo và chuyển khoản bằng mã VietQR. Đơn VNPay, MoMo bỏ dở sẽ tự hủy và trả hàng về kho.
 
 ## Công nghệ
 
@@ -127,7 +127,7 @@ Server chạy ngoài Docker không đọc file `.env`, nên `DB_PASSWORD` trong 
 docker compose stop server
 ```
 
-Muốn đổi cấu trúc bảng, thêm file mới vào `src/main/resources/db/migration` (ví dụ `V5__them_cot.sql`). Không sửa file đã chạy, vì Flyway sẽ báo lỗi khi khởi động.
+Muốn đổi cấu trúc bảng, thêm file mới vào `src/main/resources/db/migration` (ví dụ `V6__them_cot.sql`). Không sửa file đã chạy, vì Flyway sẽ báo lỗi khi khởi động.
 
 ## Cấu hình
 
@@ -140,7 +140,11 @@ Các biến đặt trong `.env`. Thiếu biến không bắt buộc thì app v�
 | `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | | Gửi OTP qua Gmail, dùng [App Password](https://support.google.com/accounts/answer/185833) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | | Gửi OTP qua SMS |
 | `AWS_ACCESS_KEY`, `AWS_SECRET_KEY`, `AWS_REGION`, `AWS_BUCKET_NAME` | | Lưu ảnh sản phẩm |
-| `VNPAY_*`, `MOMO_*`, `VIETQR_*` | | Thanh toán online, xem `.env.example` |
+| `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | | Thanh toán VNPay |
+| `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | | Thanh toán MoMo |
+| `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME` | | Tài khoản nhận chuyển khoản |
+| `PUBLIC_URL` | | Địa chỉ HTTPS công khai của backend, để VNPay và MoMo báo kết quả về. Mặc định `http://localhost:8089` |
+| `FRONTEND_URL` | | Trang web khách quay về sau khi thanh toán. Mặc định `http://localhost:5173` |
 
 Database chỉ nhận kết nối từ máy đang chạy Docker. Bucket S3 cần cho phép đọc công khai (`s3:GetObject`) thư mục `products/*`.
 
@@ -208,9 +212,34 @@ Tham số tìm kiếm, đều không bắt buộc:
 | POST | `/api/v1/orders/{id}/reorder?paymentMethod=COD` | Đăng nhập | Đặt lại đơn cũ |
 | PATCH | `/api/v1/orders/{id}/cancel` | Đăng nhập | Hủy đơn của mình |
 | PATCH | `/api/v1/orders/{id}/confirm` | Admin | Đổi `orderStatus` và `paymentStatus` |
-| POST | `/api/payment/{paymentId}/confirm-manual` | Admin | Xác nhận đã nhận tiền |
 
 Trạng thái đơn hàng: `PENDING` → `PROCESSING_FINISH` → `SHIPPED` → `DELIVERED`. Đơn hủy được cho tới khi giao xong.
+
+### Thanh toán
+
+| Method | Đường dẫn | Quyền | Mô tả |
+|---|---|---|---|
+| POST | `/api/payment/initiate` | Đăng nhập | Lấy link thanh toán mới cho `orderId` của mình |
+| POST | `/api/payment/{paymentId}/confirm-manual` | Admin | Xác nhận đã nhận tiền COD hoặc chuyển khoản |
+| GET | `/api/payment/webhook/vnpay` | VNPay gọi | Nhận kết quả thanh toán |
+| POST | `/api/payment/webhook/momo` | MoMo gọi | Nhận kết quả thanh toán |
+| GET | `/api/payment/return/vnpay`, `/api/payment/return/momo` | Công khai | Nơi khách quay về, chuyển tiếp sang frontend |
+
+Khi đặt hàng, chọn `paymentMethod` là `COD`, `VNPAY`, `MOMO` hoặc `BANK_TRANSFER`. Kết quả trả về có `paymentResponse.url`:
+
+- **VNPay, MoMo:** link để chuyển khách sang trang thanh toán. Trả tiền xong, đơn tự chuyển sang `PROCESSING_FINISH`; thanh toán thất bại thì đơn bị hủy. Nếu `url` là `null` vì cổng đang lỗi, gọi `/api/payment/initiate` để lấy link mới.
+- **Chuyển khoản:** link ảnh mã QR có sẵn số tiền và mã đơn hàng. Admin xem sao kê rồi gọi `confirm-manual`.
+
+Khách có 15 phút kể từ lúc đặt hàng để trả qua VNPay hoặc MoMo. Quá hạn thêm 10 phút mà chưa có tiền thì đơn tự hủy. Link MoMo có thể vẫn mở được sau khi đơn đã hủy, vì API của MoMo không cho đặt hạn.
+
+Để nhận được kết quả thanh toán:
+
+1. Đặt `PUBLIC_URL` là một địa chỉ HTTPS công khai, vì VNPay và MoMo không gọi được vào `localhost`.
+2. Đăng ký với VNPay địa chỉ IPN là `{PUBLIC_URL}/api/payment/webhook/vnpay`. MoMo không cần bước này.
+
+Sau khi thanh toán, khách được đưa về `{FRONTEND_URL}/orders/{orderId}?payment_status=completed` (hoặc `failed`, `pending`). Đặt hàng kèm tham số `returnUrl` nếu muốn đưa khách về trang khác.
+
+App không tự hoàn tiền. Khi khách trả tiền cho đơn đã hủy hoặc trả hai lần, bảng `order_history` có dòng `refund needed` kèm mã giao dịch để admin hoàn tiền.
 
 ### Mã lỗi
 
@@ -222,7 +251,7 @@ Trạng thái đơn hàng: `PENDING` → `PROCESSING_FINISH` → `SHIPPED` → `
 | 409 | Trùng dữ liệu, hết hàng, hoặc trạng thái đơn không cho phép |
 | 413 | Ảnh quá lớn |
 | 429 | Yêu cầu đặt lại mật khẩu quá nhiều lần |
-| 503 | Chưa cấu hình S3 hoặc S3 đang lỗi |
+| 503 | S3 hoặc cổng thanh toán chưa cấu hình hay đang lỗi |
 
 ## Cấu trúc dự án
 
@@ -279,7 +308,7 @@ docker compose up -d db
 
 ## Chưa hoàn thiện
 
-- VNPay, MoMo và VietQR đã có lớp xử lý và API (`/api/payment/initiate`, `/return`, `/webhook/{method}`) nhưng chưa chạy trọn luồng, chưa thử với sandbox.
+- VNPay và MoMo đã được kiểm thử bằng cổng giả lập theo tài liệu, chưa thử với tài khoản sandbox.
 - Chưa có API xem đơn hàng, xem danh sách danh mục, sửa và xóa sản phẩm.
 - Vận chuyển mới có bảng dữ liệu, chưa có API.
 - Tìm kiếm phân biệt dấu tiếng Việt: gõ "ao dai" không ra "áo dài".

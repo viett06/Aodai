@@ -72,6 +72,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
     }
 
+    @ExceptionHandler(PaymentGatewayException.class)
+    public ResponseEntity<Map<String,String>> handlePaymentGatewayException(PaymentGatewayException ex){
+        log.error("Payment gateway error", ex);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
+    }
+
     // 401 để frontend biết phải đăng nhập lại
     @ExceptionHandler(InvalidTokenException.class)
     public ResponseEntity<Map<String,String>> handleInvalidTokenException(InvalidTokenException ex){

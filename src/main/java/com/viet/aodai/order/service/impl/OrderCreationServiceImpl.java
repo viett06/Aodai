@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -155,7 +156,8 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         Payment payment = Payment.builder()
                 .order(order)
                 .paymentMethod(paymentMethod)
-                .amount(order.getTotalAmount())
+                .amount(order.getTotalAmount().setScale(0, RoundingMode.HALF_UP)) // tiền Việt không có số lẻ
+                .noteContent(order.getOrderNumber()) // cũng là nội dung chuyển khoản
                 .status(PaymentStatus.PENDING)
                 .build();
         return paymentRepository.save(payment);

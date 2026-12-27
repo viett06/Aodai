@@ -56,12 +56,12 @@
 <text x="365.0" y="547.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">MfaVerificationStrategy</text>
 <rect x="664" y="484" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
 <text x="745.0" y="505.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">CodHandler</text>
-<rect x="834" y="484" width="162" height="32" rx="10" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="915.0" y="505.0" font-size="12.5" font-weight="600" fill="#7C3AED" text-anchor="middle" data-max="150">BankTransferHandler</text>
-<rect x="664" y="526" width="162" height="32" rx="10" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="745.0" y="547.0" font-size="12.5" font-weight="600" fill="#7C3AED" text-anchor="middle" data-max="150">VnPayHandler</text>
-<rect x="834" y="526" width="162" height="32" rx="10" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="915.0" y="547.0" font-size="12.5" font-weight="600" fill="#7C3AED" text-anchor="middle" data-max="150">MomoHandler</text>
+<rect x="834" y="484" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
+<text x="915.0" y="505.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">BankTransferHandler</text>
+<rect x="664" y="526" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
+<text x="745.0" y="547.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">VnPayHandler</text>
+<rect x="834" y="526" width="162" height="32" rx="10" fill="#7C3AED" stroke="none" stroke-width="1.5"/>
+<text x="915.0" y="547.0" font-size="12.5" font-weight="600" fill="#fff" text-anchor="middle" data-max="150">MomoHandler</text>
 <line x1="640" y1="412" x2="640" y2="602" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 <rect x="270" y="604" width="420" height="62" rx="10" fill="#15803D" stroke="none" stroke-width="1.5"/>
 <text x="480.0" y="631.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="408">Spring Data JPA</text>
@@ -87,15 +87,15 @@
 <line x1="270" y1="475" x2="192" y2="475" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 <line x1="270" y1="543" x2="192" y2="543" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 <text x="1175" y="436" font-size="13" font-weight="600" fill="#C2410C" text-anchor="middle">Cổng thanh toán</text>
-<rect x="1090" y="448" width="170" height="36" rx="10" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1175.0" y="471.0" font-size="14" font-weight="600" fill="#C2410C" text-anchor="middle" data-max="158">VietQR</text>
-<line x1="1010" y1="466" x2="1088" y2="466" stroke="#475569" stroke-width="2" marker-end="url(#a)" stroke-dasharray="6 4"/>
-<rect x="1090" y="491" width="170" height="36" rx="10" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1175.0" y="514.0" font-size="14" font-weight="600" fill="#C2410C" text-anchor="middle" data-max="158">VNPay</text>
-<line x1="1010" y1="509" x2="1088" y2="509" stroke="#475569" stroke-width="2" marker-end="url(#a)" stroke-dasharray="6 4"/>
-<rect x="1090" y="534" width="170" height="36" rx="10" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1175.0" y="557.0" font-size="14" font-weight="600" fill="#C2410C" text-anchor="middle" data-max="158">MoMo</text>
-<line x1="1010" y1="552" x2="1088" y2="552" stroke="#475569" stroke-width="2" marker-end="url(#a)" stroke-dasharray="6 4"/>
+<rect x="1090" y="448" width="170" height="36" rx="10" fill="#C2410C" stroke="none" stroke-width="1.5"/>
+<text x="1175.0" y="471.0" font-size="14" font-weight="600" fill="#fff" text-anchor="middle" data-max="158">VietQR</text>
+<line x1="1010" y1="466" x2="1088" y2="466" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1090" y="491" width="170" height="36" rx="10" fill="#C2410C" stroke="none" stroke-width="1.5"/>
+<text x="1175.0" y="514.0" font-size="14" font-weight="600" fill="#fff" text-anchor="middle" data-max="158">VNPay</text>
+<line x1="1010" y1="509" x2="1088" y2="509" stroke="#475569" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="1090" y="534" width="170" height="36" rx="10" fill="#C2410C" stroke="none" stroke-width="1.5"/>
+<text x="1175.0" y="557.0" font-size="14" font-weight="600" fill="#fff" text-anchor="middle" data-max="158">MoMo</text>
+<line x1="1010" y1="552" x2="1088" y2="552" stroke="#475569" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
 <rect x="1090" y="604" width="170" height="62" rx="10" fill="#C2410C" stroke="none" stroke-width="1.5"/>
 <text x="1175.0" y="631.0" font-size="15" font-weight="600" fill="#fff" text-anchor="middle" data-max="158">AWS S3</text>
 <text x="1175.0" y="650.0" font-size="12" font-weight="400" fill="#fff" text-anchor="middle" data-max="158">ảnh sản phẩm</text>

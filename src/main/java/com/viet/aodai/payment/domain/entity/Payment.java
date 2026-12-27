@@ -44,6 +44,10 @@ public class Payment {
     @Column(name = "transaction_id")
     private String transactionId;
 
+    // Mã gửi cho cổng ở lần tạo link gần nhất
+    @Column(name = "gateway_ref", length = 50)
+    private String gatewayRef;
+
     @Column(name = "payment_date")
     private LocalDateTime paymentDate;
 
@@ -61,14 +65,6 @@ public class Payment {
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
-    }
-
-    public void confirmManually(){
-        if (this.status !=  PaymentStatus.PENDING){
-            throw  new IllegalStateException("Payment was handle");
-        }
-        this.status = PaymentStatus.COMPLETED;
-        this.paymentDate = LocalDateTime.now();
     }
 
 }

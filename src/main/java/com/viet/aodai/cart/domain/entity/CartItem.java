@@ -14,6 +14,8 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CartItem {
+    public static final int MAX_QUANTITY = 20; // giống giới hạn khi mua ngay (DirectOrderRequest)
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -28,6 +30,7 @@ public class CartItem {
 
     private Integer quantity;
 
+    // giá lúc thêm vào giỏ, chỉ để tham khảo
     @Column(name = "price", nullable = false)
     private BigDecimal price;
 
@@ -39,8 +42,9 @@ public class CartItem {
         createdAt = LocalDateTime.now();
     }
 
+    // tính theo giá hiện tại, giống lúc đặt hàng
     public BigDecimal getTotalPrice() {
-        return price.multiply(BigDecimal.valueOf(quantity));
+        return product.getPrice().multiply(BigDecimal.valueOf(quantity));
     }
 
 }

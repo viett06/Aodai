@@ -41,7 +41,7 @@ public class Order {
     @Column(nullable = false)
     private OrderStatus status;
 
-    @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
+    @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalAmount;
 
     @Column(name = "shipping_address", columnDefinition = "TEXT", nullable = false)

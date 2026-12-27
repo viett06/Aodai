@@ -5,6 +5,7 @@ import com.viet.aodai.user.domain.response.UserResponse;
 import com.viet.aodai.user.repository.custom.UserRepositoryCustom;
 import jakarta.persistence.criteria.From;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.security.core.parameters.P;
@@ -42,10 +43,15 @@ public interface UserRepository extends JpaRepository<User, UUID>, UserRepositor
     Optional<User> findUserByEmail(@Param("email") String email);
 
 
+    // Đổi mật khẩu xong thì mở khóa luôn tài khoản bị khóa vì nhập sai nhiều lần
+    @Modifying
     @Query(
             value = """
                     UPDATE users
-                    SET password_hash = :hashPassword
+                    SET password_hash = :hashPassword,
+                        failed_login_attempts = 0,
+                        locked_until = NULL,
+                        updated_at = NOW()
                     WHERE user_id = :userId
                     """,
             nativeQuery = true

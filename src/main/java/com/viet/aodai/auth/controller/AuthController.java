@@ -50,17 +50,17 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password/initiate")
-    public ResponseEntity<AuthResponse> initiateForgotPassword(@RequestBody ForgotPasswordRequest request) {
+    public ResponseEntity<AuthResponse> initiateForgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         return ResponseEntity.ok(authService.initiateForgotPassword(request.getEmail()));
     }
 
     @PostMapping("/forgot-password/select-mfa")
-    public ResponseEntity<AuthResponse> selectMfaForForgotPassword(@RequestBody SelectMfaRequest request) {
+    public ResponseEntity<AuthResponse> selectMfaForForgotPassword(@Valid @RequestBody SelectMfaRequest request) {
         return ResponseEntity.ok(authService.selectMfaMethod(request));
     }
 
     @PostMapping("/forgot-password/complete")
-    public ResponseEntity<AuthResponse> completeForgotPassword(@RequestBody CompleteForgotPasswordRequest request) {
+    public ResponseEntity<AuthResponse> completeForgotPassword(@Valid @RequestBody CompleteForgotPasswordRequest request) {
         return ResponseEntity.ok(authService.completeForgotPassword(
                 request.getSessionToken(),
                 request.getNewPassword(),

@@ -18,7 +18,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -149,14 +156,111 @@ class AuthFlowTest {
     }
 
     @Test
-    void forgotPasswordSessionDoesNotReturnTokens() throws Exception {
-        String session = body(postJson("/api/v1/auth/forgot-password/initiate", Map.of("email", "alice"))
-                .andExpect(status().isOk())).get("sessionToken").asText();
-        selectEmail(session).andExpect(status().isOk());
+    void resetPasswordThenLoginWithTheNewOne() throws Exception {
+        String session = forgotPasswordSessionWithOtpSent();
+        String otp = lastOtp();
 
-        JsonNode response = body(verifyOtp(session, lastOtp()));
+        resetPassword(session, "new-password", otp).andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextStep").value("COMPLETE"))
+                .andExpect(jsonPath("$.accessToken").isEmpty());
 
-        assertThat(response.path("accessToken").asText("null")).isEqualTo("null");
+        login("alice", PASSWORD).andExpect(status().isUnauthorized());
+        login("alice", "new-password").andExpect(status().isOk());
+        resetPassword(session, "other-password", otp).andExpect(status().isBadRequest()); // OTP chỉ dùng một lần
+        login("alice", "new-password").andExpect(status().isOk());
+    }
+
+    @Test
+    void resetPasswordUnlocksTheAccount() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            login("alice", "password2").andExpect(status().isUnauthorized());
+        }
+        login("alice", PASSWORD).andExpect(status().isBadRequest());
+
+        resetPassword(forgotPasswordSessionWithOtpSent(), "new-password", lastOtp()).andExpect(status().isOk());
+
+        login("alice", "new-password").andExpect(status().isOk());
+    }
+
+    @Test
+    void resetPasswordCancelsLoginsStartedWithTheOldPassword() throws Exception {
+        String oldLogin = body(login("alice", PASSWORD)).get("sessionToken").asText();
+
+        resetPassword(forgotPasswordSessionWithOtpSent(), "new-password", lastOtp()).andExpect(status().isOk());
+
+        selectEmail(oldLogin).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void wrongOtpDoesNotChangeThePassword() throws Exception {
+        String session = forgotPasswordSessionWithOtpSent();
+        String otp = lastOtp();
+        String wrongOtp = otp.equals("000000") ? "000001" : "000000";
+
+        for (int i = 0; i < 5; i++) {
+            resetPassword(session, "new-password", wrongOtp).andExpect(status().isBadRequest());
+        }
+
+        resetPassword(session, "new-password", otp).andExpect(status().isBadRequest());
+        login("alice", PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void invalidResetRequestDoesNotUseUpTheOtp() throws Exception {
+        String session = forgotPasswordSessionWithOtpSent();
+        String otp = lastOtp();
+
+        resetPassword(session, "short", otp).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.newPassword").isNotEmpty());
+        resetPassword(session, "new-password", "").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.otpCode").isNotEmpty());
+        verifyOtp(session, otp).andExpect(status().isBadRequest()) // không đổi được lấy token đăng nhập
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
+
+        resetPassword(session, "new-password", otp).andExpect(status().isOk());
+    }
+
+    @Test
+    void loginSessionCannotResetPassword() throws Exception {
+        resetPassword(sessionWithOtpSent(), "new-password", lastOtp()).andExpect(status().isBadRequest());
+
+        login("alice", PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void forgotPasswordNeedsAnActiveAccount() throws Exception {
+        forgotPassword("nobody@example.com").andExpect(status().isBadRequest());
+        forgotPassword("alice").andExpect(status().isBadRequest()).andExpect(jsonPath("$.email").isNotEmpty());
+        jdbc.update("update users set status = 'BANNED'");
+        forgotPassword("alice@example.com").andExpect(status().isBadRequest());
+
+        verifyNoInteractions(mailSender);
+    }
+
+    @Test
+    void forgotPasswordRequestsAreLimitedEvenWhenSentTogether() throws Exception {
+        int threads = 8;
+        CyclicBarrier start = new CyclicBarrier(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        List<Integer> statuses = new ArrayList<>();
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return forgotPassword("alice@example.com").andReturn().getResponse().getStatus();
+                }));
+            }
+            for (Future<Integer> result : results) {
+                statuses.add(result.get());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(statuses).containsOnly(200, 429);
+        assertThat(statuses.stream().filter(status -> status == 200)).hasSize(3);
+        login("alice", PASSWORD).andExpect(status().isOk()); // vẫn đăng nhập được bình thường
     }
 
     // ---------------------------------------------------------------- helpers
@@ -165,6 +269,15 @@ class AuthFlowTest {
         String session = body(login("alice", PASSWORD).andExpect(status().isOk())
                 .andExpect(jsonPath("$.nextStep").value("MFA_REQUIRED"))).get("sessionToken").asText();
         selectEmail(session).andExpect(status().isOk());
+        return session;
+    }
+
+    private String forgotPasswordSessionWithOtpSent() throws Exception {
+        String session = body(forgotPassword("alice@example.com").andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextStep").value("MFA_REQUIRED"))
+                .andExpect(jsonPath("$.availableMfaTypes[0]").value("EMAIL"))).get("sessionToken").asText();
+        postJson("/api/v1/auth/forgot-password/select-mfa", Map.of("sessionToken", session, "mfaType", "EMAIL"))
+                .andExpect(status().isOk());
         return session;
     }
 
@@ -192,6 +305,15 @@ class AuthFlowTest {
 
     private ResultActions verifyOtp(String session, String otp) throws Exception {
         return postJson("/api/v1/auth/mfa/verify", Map.of("sessionToken", session, "otpCode", otp));
+    }
+
+    private ResultActions forgotPassword(String email) throws Exception {
+        return postJson("/api/v1/auth/forgot-password/initiate", Map.of("email", email));
+    }
+
+    private ResultActions resetPassword(String session, String newPassword, String otp) throws Exception {
+        return postJson("/api/v1/auth/forgot-password/complete", Map.of(
+                "sessionToken", session, "newPassword", newPassword, "otpCode", otp));
     }
 
     private ResultActions getProfile(String token) throws Exception {

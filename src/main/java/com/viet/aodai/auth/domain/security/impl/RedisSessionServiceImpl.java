@@ -4,6 +4,7 @@ import com.viet.aodai.auth.domain.dto.PendingAuthSession;
 import com.viet.aodai.auth.domain.enumeration.AuthStep;
 import com.viet.aodai.auth.domain.enumeration.MfaType;
 import com.viet.aodai.auth.domain.security.SessionService;
+import com.viet.aodai.core.common.exception.TooManyRequestsException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,12 +18,35 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class RedisSessionServiceImpl implements SessionService {
 
+    // Mỗi phiên chỉ gửi một OTP và cho nhập sai 5 lần, nên giới hạn số phiên cũng là
+    // giới hạn số email gửi đi và số lần đoán OTP
+    private static final int MAX_FORGOT_PASSWORD_SESSIONS = 3;
+
     private final Map<String, PendingAuthSession> sessions = new ConcurrentHashMap<>();
 
     private final Map<String, Set<String>> userSessionsIndex = new ConcurrentHashMap<>();
 
     @Override
     public String generateSessionToken(UUID userId, String username) {
+        return createSession(userId, username, false);
+    }
+
+    // synchronized: đếm và tạo phiên phải liền nhau, nếu không gửi nhiều request cùng lúc sẽ vượt giới hạn
+    @Override
+    public synchronized String generateForgotPasswordToken(UUID userId, String username) {
+        cleanupExpiredSession();
+
+        long activeSessions = sessions.values().stream()
+                .filter(session -> session.isForgotPassword() && session.getUserId().equals(userId))
+                .count();
+        if (activeSessions >= MAX_FORGOT_PASSWORD_SESSIONS) {
+            throw new TooManyRequestsException("Too many password reset requests, please try again in 10 minutes");
+        }
+
+        return createSession(userId, username, true);
+    }
+
+    private String createSession(UUID userId, String username, boolean forgotPassword) {
         String sessionToken = UUID.randomUUID().toString();
 
         PendingAuthSession session = PendingAuthSession.builder()
@@ -32,6 +56,7 @@ public class RedisSessionServiceImpl implements SessionService {
                 .createdAt(LocalDateTime.now())
                 .expiresAt(LocalDateTime.now().plusMinutes(10)) // phải dài hơn thời hạn OTP (5 phút)
                 .otpSent(false)
+                .isForgotPassword(forgotPassword)
                 .build();
         sessions.put(sessionToken,session);
 
@@ -78,14 +103,6 @@ public class RedisSessionServiceImpl implements SessionService {
             session.setOtpSent(true);
         }
 
-    }
-
-    @Override
-    public void markForgotPassword(String sessionToken) {
-        PendingAuthSession session = sessions.get(sessionToken);
-        if (session != null) {
-            session.setForgotPassword(true);
-        }
     }
 
     @Override

@@ -25,7 +25,9 @@ public class SecurityConfig {
             "/api/v1/auth/login",
             "/api/v1/auth/mfa/select",
             "/api/v1/auth/mfa/verify",
-            "/api/v1/auth/forgot-password/initiate"
+            "/api/v1/auth/forgot-password/initiate",
+            "/api/v1/auth/forgot-password/select-mfa",
+            "/api/v1/auth/forgot-password/complete"
     };
     private static String[] PUBLIC_GET_ENDPOINTS ={
             "/api/v1/products/search"

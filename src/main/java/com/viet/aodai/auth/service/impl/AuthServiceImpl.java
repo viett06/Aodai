@@ -167,30 +167,29 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public AuthResponse initiateForgotPassword(String email) {
-        User user = userRepository.findUserByUsername(email)
+        User user = userRepository.findUserByEmail(email)
                 .orElseThrow(() -> new AuthException("User not found"));
 
-        if (!user.isAccountNonLocked()) {
-            throw new AuthException("Account is locked");
+        // Không chặn tài khoản đang bị khóa tạm vì nhập sai mật khẩu: đó chính là lúc cần đặt lại
+        if (!user.isEnable() || user.isDeleted()) {
+            throw new StatusUserException("Account is not active");
         }
 
+        List<MfaType> availableMfaTypes = getAvailableAttempts(user);
 
-
-        String sessionToken = sessionService.generateSessionToken(
+        String sessionToken = sessionService.generateForgotPasswordToken(
                 user.getUserId(),
                 user.getUsername()
         );
 
         sessionService.updateSessionToken(sessionToken, AuthStep.MFA_REQUIRED, null);
-        // phiên quên mật khẩu không được đổi lấy token đăng nhập ở /mfa/verify
-        sessionService.markForgotPassword(sessionToken);
 
         return AuthResponse.builder()
                 .nextStep(AuthStep.MFA_REQUIRED)
                 .message("Please select MFA method")
                 .sessionToken(sessionToken)
                 .mfaRequired(true)
-                .availableMfaTypes(getAvailableAttempts(user))
+                .availableMfaTypes(availableMfaTypes)
                 .build();
 
     }
@@ -232,8 +231,8 @@ public class AuthServiceImpl implements AuthService {
         String hashedPassword = passwordEncoderConfig.passwordEncoder().encode(newPassword);
         userRepository.updatePassword(session.getUserId(), hashedPassword);
 
-        // Cleanup session
-        sessionService.invalidateSession(sessionToken);
+        // Hủy mọi phiên đang chờ OTP, kể cả phiên đăng nhập bằng mật khẩu cũ
+        sessionService.invalidateAllUserSessions(session.getUserId());
 
         log.info("Password reset successfully for user: {}", session.getUserId());
 

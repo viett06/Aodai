@@ -7,6 +7,7 @@ import com.viet.aodai.user.domain.enumeration.UserRole;
 import com.viet.aodai.user.domain.enumeration.UserStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -22,6 +23,8 @@ import java.util.UUID;
 @AllArgsConstructor
 @NoArgsConstructor
 @EntityListeners(AuditingEntityListener.class)
+// chỉ ghi cột có thay đổi: một lần đăng nhập đang chạy dở không ghi đè mật khẩu vừa đặt lại
+@DynamicUpdate
 @Table(
         name = "users",
         uniqueConstraints = {

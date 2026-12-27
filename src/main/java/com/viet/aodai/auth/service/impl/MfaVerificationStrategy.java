@@ -36,6 +36,11 @@ public class MfaVerificationStrategy implements AuthStrategy {
         PendingAuthSession session = sessionService.getSession(verifyMfaRequest.getSessionToken())
                 .orElseThrow(()-> new AuthException("Invalid or expired session"));
 
+        // phiên đăng nhập và phiên quên mật khẩu không được dùng thay cho nhau
+        if (session.isForgotPassword() != verifyMfaRequest.isForgetPassword()){
+            throw new AuthException("Invalid authentication step");
+        }
+
         if (session.getCurrentStep() != AuthStep.MFA_VERIFY){
             throw  new AuthException("Invalid authentication step");
         }
@@ -53,7 +58,7 @@ public class MfaVerificationStrategy implements AuthStrategy {
             throw new AuthException("Invalid or expired OTP");
         }
 
-        if (session.isForgotPassword() || verifyMfaRequest.isForgetPassword()) {
+        if (session.isForgotPassword()) {
 
             return AuthResponse.builder()
                     .nextStep(AuthStep.COMPLETE)

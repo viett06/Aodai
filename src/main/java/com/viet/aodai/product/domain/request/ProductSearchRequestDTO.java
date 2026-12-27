@@ -1,5 +1,6 @@
 package com.viet.aodai.product.domain.request;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.*;
@@ -25,10 +26,15 @@ public class ProductSearchRequestDTO {
     private String sortDir = "DESC";
 
     @Builder.Default
-    @Min(0)
+    @Min(0) @Max(100_000)
     private int page = 0;
 
     @Builder.Default
     @Min(1) @Max(100)
     private int size =20;
+
+    @AssertTrue(message = "minPrice phải nhỏ hơn hoặc bằng maxPrice")
+    public boolean isPriceRangeValid() {
+        return minPrice == null || maxPrice == null || minPrice.compareTo(maxPrice) <= 0;
+    }
 }

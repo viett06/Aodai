@@ -69,12 +69,12 @@ public class ProductRepositoryImpl implements com.viet.aodai.product.repository.
         if (StringUtils.hasText(req.getKeyword())){
             where.append("""
                     AND (
-                    LOWER(p.name) LIKE lOWER(:keyword)
+                    LOWER(p.name) LIKE LOWER(:keyword)
                     OR LOWER(p.brand) LIKE LOWER(:keyword)
                     OR LOWER(p.description) LIKE LOWER(:keyword)
                     )
                     """);
-            params.put("keyword", "%" + req.getKeyword().trim() + "%");
+            params.put("keyword", "%" + escapeLike(req.getKeyword().trim()) + "%");
         }
 
         if (StringUtils.hasText(req.getBrand())){
@@ -107,13 +107,13 @@ public class ProductRepositoryImpl implements com.viet.aodai.product.repository.
 
         String from = """
                 FROM products p
-                LEFT JOIN category c ON p.category_id = c.id
+                LEFT JOIN category c ON p.category_id = c.category_id
                 LEFT JOIN inventory i ON i.product_id = p.id
                 """;
         String sortColumn = SORT_COLUMN_MAP.getOrDefault(req.getSortBy(), "p.created_at");
         String sortDir = "ASC".equalsIgnoreCase(req.getSortDir()) ? "ASC" : "DESC";
-        String orderBy = "ORDER BY " + sortColumn + " " + sortDir;
-
+        // thêm p.id để sản phẩm trùng giá/ngày không bị lặp hoặc mất khi sang trang
+        String orderBy = "ORDER BY " + sortColumn + " " + sortDir + ", p.id " + sortDir;
 
         String dataSql = new StringBuilder()
                 .append(
@@ -127,8 +127,8 @@ public class ProductRepositoryImpl implements com.viet.aodai.product.repository.
                                 p.price,
                                 p.created_at,
                                 p.updated_at,
-                                c.id AS category_id,
-                                c.name AS category_name,
+                                c.category_id,
+                                c.category_name,
                                 i.quantity AS stock_quantity
                                 """
                 )
@@ -145,6 +145,11 @@ public class ProductRepositoryImpl implements com.viet.aodai.product.repository.
 
         return new SqlHolder(dataSql, countSQL, params);
 
+    }
+
+    // % và _ người dùng gõ là ký tự thường, không phải ký tự đại diện của LIKE
+    private String escapeLike(String text){
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private ProductSearchResultDTO mapRow(Object[] row){

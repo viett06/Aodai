@@ -66,14 +66,6 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Page<ProductSearchResultDTO> searchProducts(ProductSearchRequestDTO requestDTO, Pageable pageable) {
-        validatePriceRange(requestDTO);
         return productRepository.searchProducts(requestDTO, pageable);
-    }
-
-    private void validatePriceRange(ProductSearchRequestDTO req) {
-        if (req.getMinPrice() != null && req.getMaxPrice() != null
-                && req.getMinPrice().compareTo(req.getMaxPrice()) > 0) {
-            throw new IllegalArgumentException("minPrice phải nhỏ hơn hoặc bằng maxPrice");
-        }
     }
 }

@@ -27,7 +27,9 @@ public class SecurityConfig {
             "/api/v1/auth/mfa/verify",
             "/api/v1/auth/forgot-password/initiate"
     };
-    private static String[] PUBLIC_GET_ENDPOINTS ={};
+    private static String[] PUBLIC_GET_ENDPOINTS ={
+            "/api/v1/products/search"
+    };
 
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
 

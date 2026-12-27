@@ -5,9 +5,11 @@ import com.viet.aodai.cart.repository.CartRepository;
 import com.viet.aodai.core.common.exception.AuthException;
 import com.viet.aodai.core.common.exception.InvalidOrderStateException;
 import com.viet.aodai.core.common.exception.PaymentGatewayException;
+import com.viet.aodai.core.common.exception.ResourceNotFoundException;
 import com.viet.aodai.core.common.exception.UserNotFoundException;
 import com.viet.aodai.order.domain.entity.Order;
 import com.viet.aodai.order.domain.entity.OrderHistory;
+import com.viet.aodai.order.domain.entity.OrderItem;
 import com.viet.aodai.order.domain.enumeration.CancelledByType;
 import com.viet.aodai.order.domain.enumeration.OrderStatus;
 import com.viet.aodai.order.domain.mapper.OrderHistoryMapper;
@@ -33,6 +35,8 @@ import com.viet.aodai.user.domain.enumeration.UserRole;
 import com.viet.aodai.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -115,6 +119,28 @@ public class OrderServiceImpl implements OrderService {
             log.error("Cannot create payment url for payment {}", payment.getId(), e);
             return null;
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> getOrders(UUID userId, Pageable pageable) {
+        return orderRepository.findByUserId(userId, pageable).map(order -> {
+            OrderResponse response = OrderMapper.toOrderResponse(order);
+            response.setPaymentResponse(PaymentMapper.toPaymentResponse(order.getPayment()));
+            return response;
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderResponse getOrder(UUID userId, Long orderId) {
+        // Đơn của người khác cũng báo "not found" để không lộ sự tồn tại của đơn đó
+        Order order = orderRepository.findByIdAndUserId(orderId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+
+        // Mã QR chuyển khoản dùng lại được. Link VNPay, MoMo thì có hạn, phải lấy link mới qua /api/payment/initiate
+        Payment payment = order.getPayment();
+        return buildOrderResponse(order, payment.getStatus() == PaymentStatus.PENDING ? payment.getQrUrl() : null);
     }
 
     @Override
@@ -217,16 +243,15 @@ public class OrderServiceImpl implements OrderService {
 
         // Set order items
         response.setItems(order.getItems().stream()
+                .sorted(Comparator.comparing(OrderItem::getId))
                 .map(OrderItemMapper::toOrderItemResponse)
                 .toList());
 
-        // Set latest history
-        order.getHistory().stream()
-                .max(Comparator.comparing(OrderHistory::getCreatedAt))
-                .ifPresent(latestHistory ->
-                        response.setHistory(List.of(
-                                OrderHistoryMapper.toOrderHistoryResponse(latestHistory)
-                        )));
+        // Set history, oldest first
+        response.setHistory(order.getHistory().stream()
+                .sorted(Comparator.comparing(OrderHistory::getId))
+                .map(OrderHistoryMapper::toOrderHistoryResponse)
+                .toList());
 
         return response;
     }

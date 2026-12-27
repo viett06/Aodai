@@ -342,9 +342,11 @@ class PaymentFlowTest {
                 .containsEntry("accountName", "NGUYEN VAN A");
         assertThat(order.at("/paymentResponse/noteContent").asText()).isEqualTo(orderNumber);
         assertThat(payment(order)).containsEntry("qr_url", url);
+        getOrder(order).andExpect(jsonPath("$.data.paymentResponse.url").value(url)); // mở lại đơn vẫn thấy mã QR
 
         confirmManually(aliceToken, order).andExpect(status().isForbidden());
         confirmManually(adminToken, order).andExpect(status().isOk());
+        getOrder(order).andExpect(jsonPath("$.data.paymentResponse.url").isEmpty());
         confirmManually(adminToken, order).andExpect(status().isConflict());
         assertOrder(order, "PROCESSING_FINISH", "COMPLETED");
     }
@@ -530,6 +532,10 @@ class PaymentFlowTest {
 
     private ResultActions initiate(String token, JsonNode order) throws Exception {
         return send(post("/api/payment/initiate"), token, Map.of("orderId", id(order)));
+    }
+
+    private ResultActions getOrder(JsonNode order) throws Exception {
+        return send(get("/api/v1/orders/" + id(order)), aliceToken, null).andExpect(status().isOk());
     }
 
     private ResultActions cancel(JsonNode order) throws Exception {

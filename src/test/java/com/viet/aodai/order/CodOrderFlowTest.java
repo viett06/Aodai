@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -243,6 +244,70 @@ class CodOrderFlowTest {
         assertThat(payment(orderId)).containsEntry("status", "CANCELED");
     }
 
+    // ---------------------------------------------------------------- xem đơn
+
+    @Test
+    void customerSeesOnlyOwnOrdersNewestFirst() throws Exception {
+        long first = placeOrder(aliceToken, redDress, 1);
+        long second = placeOrder(aliceToken, blueDress, 1);
+        long third = placeOrder(aliceToken, redDress, 2);
+        placeOrder(bobToken, redDress, 1);
+
+        orders(aliceToken, "0", "2").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.content.length()").value(2))
+                .andExpect(jsonPath("$.data.content[0].orderId").value(third))
+                .andExpect(jsonPath("$.data.content[0].totalAmount").value(1_000_000))
+                .andExpect(jsonPath("$.data.content[0].paymentResponse.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.content[1].orderId").value(second));
+        orders(aliceToken, "1", "2").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].orderId").value(first));
+        orders(adminToken, "0", "2").andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test
+    void orderShowsItemsAndEveryStatusChange() throws Exception {
+        cart(alice, Map.of(redDress, 2, blueDress, 1), 1_000);
+        long orderId = data(checkoutCart(aliceToken).andExpect(status().isCreated())).get("orderId").asLong();
+        changeStatus(adminToken, orderId, "PROCESSING_FINISH", "PENDING").andExpect(status().isOk());
+        changeStatus(adminToken, orderId, "SHIPPED", "COMPLETED").andExpect(status().isOk());
+
+        JsonNode order = data(getOrder(aliceToken, orderId).andExpect(status().isOk()));
+
+        assertThat(order.get("status").asText()).isEqualTo("SHIPPED");
+        assertThat(order.get("shippingAddress").asText()).isEqualTo("Ha Noi");
+        assertThat(order.at("/paymentResponse/status").asText()).isEqualTo("COMPLETED");
+        assertThat(order.get("items").findValuesAsText("productName")).containsExactlyInAnyOrder("Red", "Blue");
+        assertThat(order.get("history").findValuesAsText("newStatus"))
+                .containsExactly("PENDING", "PROCESSING_FINISH", "SHIPPED");
+    }
+
+    @Test
+    void ordersOfOthersLookLikeTheyDoNotExist() throws Exception {
+        long orderId = placeOrder(aliceToken, redDress, 1);
+
+        for (String token : List.of(bobToken, adminToken)) {
+            getOrder(token, orderId).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("Order not found"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+        getOrder(aliceToken, orderId + 1).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Order not found"));
+    }
+
+    @Test
+    void readingOrdersNeedsLoginAndValidPage() throws Exception {
+        mvc.perform(get("/api/v1/orders")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/orders/1")).andExpect(status().isUnauthorized());
+
+        orders(aliceToken, "-1", "20").andExpect(status().isBadRequest());
+        orders(aliceToken, "0", "0").andExpect(status().isBadRequest());
+        orders(aliceToken, "0", "101").andExpect(status().isBadRequest());
+        orders(aliceToken, "2000000000", "20").andExpect(status().isBadRequest());
+    }
+
     // ---------------------------------------------------------------- hủy
 
     @Test
@@ -318,6 +383,14 @@ class CodOrderFlowTest {
 
     private ResultActions reorder(String token, long orderId) throws Exception {
         return send(post("/api/v1/orders/" + orderId + "/reorder").param("paymentMethod", "COD"), token, null);
+    }
+
+    private ResultActions orders(String token, String page, String size) throws Exception {
+        return send(get("/api/v1/orders").param("page", page).param("size", size), token, null);
+    }
+
+    private ResultActions getOrder(String token, long orderId) throws Exception {
+        return send(get("/api/v1/orders/" + orderId), token, null);
     }
 
     private ResultActions cancel(String token, long orderId) throws Exception {

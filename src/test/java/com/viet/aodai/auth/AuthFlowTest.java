@@ -2,6 +2,8 @@ package com.viet.aodai.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.viet.aodai.auth.domain.security.JwtTokenProvider;
+import com.viet.aodai.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -50,6 +52,8 @@ class AuthFlowTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @Autowired UserRepository users;
+    @Autowired JwtTokenProvider tokenProvider;
     @MockitoBean JavaMailSender mailSender;
 
     private String userId;
@@ -80,6 +84,21 @@ class AuthFlowTest {
         JsonNode tokens = body(verifyOtp(sessionWithOtpSent(), lastOtp()).andExpect(status().isOk()));
 
         getProfile(tokens.get("refreshToken").asText()).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void onlyOwnerAndAdminCanSeeAProfile() throws Exception {
+        register("bob", "bob@example.com", PASSWORD, PASSWORD).andExpect(status().isOk());
+
+        getProfile(accessToken("alice")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("alice@example.com"));
+        String forbidden = getProfile(accessToken("bob")).andExpect(status().isForbidden())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(forbidden).doesNotContain("alice");
+
+        jdbc.update("update users set role = 'ADMIN' where username = 'bob'");
+        getProfile(accessToken("bob")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("alice@example.com"));
     }
 
     @Test
@@ -328,6 +347,11 @@ class AuthFlowTest {
                 "sessionToken", session, "newPassword", newPassword, "otpCode", otp));
     }
 
+    private String accessToken(String username) {
+        return tokenProvider.generateAccessToken(users.findUserByUsername(username).orElseThrow());
+    }
+
+    // Hồ sơ của alice
     private ResultActions getProfile(String token) throws Exception {
         return mvc.perform(get("/user/v1/user/" + userId).header("Authorization", "Bearer " + token));
     }

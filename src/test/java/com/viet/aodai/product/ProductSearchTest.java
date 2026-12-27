@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -131,8 +132,45 @@ class ProductSearchTest {
     }
 
     @Test
+    void showsOneProductWithCategoryAndStock() throws Exception {
+        long id = jdbc.queryForObject("select id from products where name = 'Áo dài đỏ'", Long.class);
+
+        mvc.perform(get("/api/v1/products/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(id))
+                .andExpect(jsonPath("$.data.name").value("Áo dài đỏ"))
+                .andExpect(jsonPath("$.data.price").value(2_000_000))
+                .andExpect(jsonPath("$.data.categoryDTO.id").value(wedding))
+                .andExpect(jsonPath("$.data.categoryDTO.name").value("Cưới"))
+                .andExpect(jsonPath("$.data.inventoryDTO.quantity").value(3));
+
+        jdbc.update("delete from inventory where product_id = ?", id);
+        mvc.perform(get("/api/v1/products/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryDTO").isEmpty());
+    }
+
+    @Test
+    void unknownProductReturnsNotFound() throws Exception {
+        mvc.perform(get("/api/v1/products/999999999")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Product not found"));
+        mvc.perform(get("/api/v1/products/abc")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listsCategoriesAndBrandsForFilters() throws Exception {
+        category("Chưa có sản phẩm");
+
+        mvc.perform(get("/api/v1/categories")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].categoryName", contains("Chưa có sản phẩm", "Cưới", "Học sinh")))
+                .andExpect(jsonPath("$.data[1].categoryId").value(wedding));
+        mvc.perform(get("/api/v1/products/brands")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", contains("Thái Tuấn", "Việt Tiến")));
+    }
+
+    @Test
     void onlyReadingIsPublic() throws Exception {
         mvc.perform(post("/api/v1/products/search")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/products")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/categories")).andExpect(status().isUnauthorized());
     }
 
     // ---------------------------------------------------------------- helpers

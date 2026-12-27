@@ -7,6 +7,7 @@ import com.viet.aodai.user.service.impl.UserServiceImpl;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -22,7 +23,10 @@ public class UserController {
         UserResponse userResponse = userService.createUser(request);
         return ResponseEntity.ok(userResponse);
     }
+    // Hồ sơ có email, số điện thoại, địa chỉ nên chỉ chủ tài khoản và admin được xem.
+    // authentication.name là subject của JWT, tức userId
     @GetMapping("/user/{userId}")
+    @PreAuthorize("#userId.toString() == authentication.name or hasRole('ADMIN')")
     public ResponseEntity<UserResponse> getUser(@PathVariable("userId") UUID userId){
         UserResponse userResponse = userService.getUser(userId);
         return ResponseEntity.ok(userResponse);

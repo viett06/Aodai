@@ -10,7 +10,11 @@ import com.viet.aodai.order.service.OrderService;
 import com.viet.aodai.payment.domain.enumeration.PaymentMethod;
 import com.viet.aodai.payment.domain.enumeration.PaymentStatus;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -92,6 +96,41 @@ public class OrderController {
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Order reordered successfully", response));
+    }
+
+    /**
+     * List my orders, newest first
+     * GET /api/v1/orders
+     */
+    @GetMapping
+    public ResponseEntity<ApiResponse<Page<OrderResponse>>> getOrders(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
+    ) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Orders retrieved successfully",
+                orderService.getOrders(userId, PageRequest.of(page, size))
+        ));
+    }
+
+    /**
+     * Get one of my orders with its items and history
+     * GET /api/v1/orders/{orderId}
+     */
+    @GetMapping("/{orderId}")
+    public ResponseEntity<ApiResponse<OrderResponse>> getOrder(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long orderId
+    ) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Order retrieved successfully",
+                orderService.getOrder(userId, orderId)
+        ));
     }
 
     /**

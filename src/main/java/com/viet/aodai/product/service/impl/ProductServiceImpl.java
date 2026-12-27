@@ -1,6 +1,7 @@
 package com.viet.aodai.product.service.impl;
 
 import com.viet.aodai.core.common.exception.AuthException;
+import com.viet.aodai.core.common.exception.ResourceNotFoundException;
 import com.viet.aodai.product.domain.dto.CategoryDTO;
 import com.viet.aodai.product.domain.dto.InventoryDTO;
 import com.viet.aodai.product.domain.dto.ProductSearchResultDTO;
@@ -20,6 +21,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -50,19 +53,40 @@ public class ProductServiceImpl implements ProductService {
 
         product.setInventory(inventory);
 
+        return buildProductResponse(product);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public ProductResponse getProduct(Long productId) {
+        return productRepository.findById(productId)
+                .map(this::buildProductResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+    }
+
+    @Override
+    public List<String> getBrands() {
+        return productRepository.findBrands();
+    }
+
+    private ProductResponse buildProductResponse(Product product) {
+        Category category = product.getCategory();
         CategoryDTO categoryDTO = new CategoryDTO();
         categoryDTO.setId(category.getCategoryId());
         categoryDTO.setName(category.getCategoryName());
 
-        InventoryDTO inventoryDTO = new InventoryDTO();
-        inventoryDTO.setInventoryId(inventory.getInventoryId());
-        inventoryDTO.setQuantity(inventory.getQuantity());
-
         ProductResponse productResponse = productMapper.toProductResponse(product);
         productResponse.setCategoryDTO(categoryDTO);
-        productResponse.setInventoryDTO(inventoryDTO);
-        return productResponse;
 
+        // Sản phẩm thêm thẳng vào database có thể chưa có dòng inventory
+        Inventory inventory = product.getInventory();
+        if (inventory != null) {
+            InventoryDTO inventoryDTO = new InventoryDTO();
+            inventoryDTO.setInventoryId(inventory.getInventoryId());
+            inventoryDTO.setQuantity(inventory.getQuantity());
+            productResponse.setInventoryDTO(inventoryDTO);
+        }
+        return productResponse;
     }
 
     @Override

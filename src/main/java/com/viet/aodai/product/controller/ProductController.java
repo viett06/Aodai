@@ -16,9 +16,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/products")
@@ -44,5 +47,24 @@ public class ProductController {
     public ResponseEntity<Page<ProductSearchResultDTO>> search(
             @Valid @ModelAttribute ProductSearchRequestDTO request, Pageable pageable) {
         return ResponseEntity.ok(productService.searchProducts(request, pageable));
+    }
+
+    /**
+     * List brands that have products (public)
+     * GET /api/v1/products/brands
+     */
+    @GetMapping("/brands")
+    public ResponseEntity<ApiResponse<List<String>>> getBrands() {
+        return ResponseEntity.ok(ApiResponse.success("Brands retrieved successfully", productService.getBrands()));
+    }
+
+    /**
+     * Get one product with its category and stock (public)
+     * GET /api/v1/products/{productId}
+     */
+    @GetMapping("/{productId}")
+    public ResponseEntity<ApiResponse<ProductResponse>> getProduct(@PathVariable Long productId) {
+        return ResponseEntity.ok(
+                ApiResponse.success("Product retrieved successfully", productService.getProduct(productId)));
     }
 }

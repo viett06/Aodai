@@ -163,7 +163,7 @@ Access token có hạn 15 phút, refresh token có hạn 7 ngày.
 | Method | Đường dẫn | Quyền | Mô tả |
 |---|---|---|---|
 | POST | `/user/v1/user` | Công khai | Đăng ký |
-| GET | `/user/v1/user/{userId}` | Đăng nhập | Xem thông tin người dùng |
+| GET | `/user/v1/user/{userId}` | Chủ tài khoản, Admin | Xem thông tin người dùng |
 | POST | `/api/v1/auth/login` | Công khai | Bước 1: kiểm tra mật khẩu, trả về `sessionToken` |
 | POST | `/api/v1/auth/mfa/select` | Công khai | Bước 2: chọn `EMAIL` hoặc `SMS` để nhận OTP |
 | POST | `/api/v1/auth/mfa/verify` | Công khai | Bước 3: gửi OTP, nhận access token và refresh token |
@@ -178,6 +178,9 @@ Access token có hạn 15 phút, refresh token có hạn 7 ngày.
 | Method | Đường dẫn | Quyền | Mô tả |
 |---|---|---|---|
 | GET | `/api/v1/products/search` | Công khai | Tìm kiếm, tham số ở bảng dưới |
+| GET | `/api/v1/products/{id}` | Công khai | Chi tiết sản phẩm, kèm danh mục và tồn kho |
+| GET | `/api/v1/products/brands` | Công khai | Các hãng đang có sản phẩm |
+| GET | `/api/v1/categories` | Công khai | Tất cả danh mục |
 | POST | `/api/v1/products` | Admin | Tạo sản phẩm, gửi dạng `multipart/form-data` |
 | POST | `/api/v1/categories` | Admin | Tạo danh mục |
 
@@ -207,13 +210,15 @@ Tham số tìm kiếm, đều không bắt buộc:
 
 | Method | Đường dẫn | Quyền | Mô tả |
 |---|---|---|---|
+| GET | `/api/v1/orders?page=0&size=20` | Đăng nhập | Đơn của mình, mới nhất trước |
+| GET | `/api/v1/orders/{id}` | Đăng nhập | Một đơn của mình, kèm sản phẩm và lịch sử trạng thái |
 | POST | `/api/v1/orders/from-cart` | Đăng nhập | Đặt toàn bộ giỏ hàng |
 | POST | `/api/v1/orders/direct` | Đăng nhập | Mua ngay một sản phẩm |
 | POST | `/api/v1/orders/{id}/reorder?paymentMethod=COD` | Đăng nhập | Đặt lại đơn cũ |
 | PATCH | `/api/v1/orders/{id}/cancel` | Đăng nhập | Hủy đơn của mình |
 | PATCH | `/api/v1/orders/{id}/confirm` | Admin | Đổi `orderStatus` và `paymentStatus` |
 
-Trạng thái đơn hàng: `PENDING` → `PROCESSING_FINISH` → `SHIPPED` → `DELIVERED`. Đơn hủy được cho tới khi giao xong.
+Trạng thái đơn hàng: `PENDING` → `PROCESSING_FINISH` → `SHIPPED` → `DELIVERED`. Đơn hủy được cho tới khi giao xong. Khách xem được ghi chú (`note`) mà admin nhập khi đổi trạng thái.
 
 ### Thanh toán
 
@@ -248,6 +253,7 @@ App không tự hoàn tiền. Khi khách trả tiền cho đơn đã hủy hoặ
 | 400 | Dữ liệu gửi lên không hợp lệ |
 | 401 | Sai mật khẩu, hoặc token thiếu, hết hạn hay đã đăng xuất |
 | 403 | Không đủ quyền |
+| 404 | Không có sản phẩm hoặc đơn hàng này, hoặc đơn là của người khác |
 | 409 | Trùng dữ liệu, hết hàng, hoặc trạng thái đơn không cho phép |
 | 413 | Ảnh quá lớn |
 | 429 | Yêu cầu đặt lại mật khẩu quá nhiều lần |
@@ -309,7 +315,7 @@ docker compose up -d db
 ## Chưa hoàn thiện
 
 - VNPay và MoMo đã được kiểm thử bằng cổng giả lập theo tài liệu, chưa thử với tài khoản sandbox.
-- Chưa có API xem đơn hàng, xem danh sách danh mục, sửa và xóa sản phẩm.
+- Chưa có API để admin xem đơn của mọi khách, sửa và xóa sản phẩm.
 - Vận chuyển mới có bảng dữ liệu, chưa có API.
 - Tìm kiếm phân biệt dấu tiếng Việt: gõ "ao dai" không ra "áo dài".
 - Phiên chờ nhập OTP lưu trong bộ nhớ, nên khởi động lại server là mất và chưa chạy được nhiều server cùng lúc.

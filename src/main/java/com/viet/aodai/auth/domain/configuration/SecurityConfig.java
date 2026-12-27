@@ -35,7 +35,8 @@ public class SecurityConfig {
             "/api/payment/webhook/momo" // cổng thanh toán không đăng nhập, xác thực bằng chữ ký
     };
     private static String[] PUBLIC_GET_ENDPOINTS ={
-            "/api/v1/products/search",
+            "/api/v1/products/*", // tìm kiếm, danh sách hãng, chi tiết sản phẩm
+            "/api/v1/categories",
             "/api/payment/webhook/vnpay",
             "/api/payment/return/*"
     };

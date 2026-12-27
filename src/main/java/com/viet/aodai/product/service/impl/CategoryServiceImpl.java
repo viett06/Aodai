@@ -12,10 +12,12 @@ import com.viet.aodai.product.service.CategoryService;
 import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 @Service
@@ -60,5 +62,12 @@ public class CategoryServiceImpl implements CategoryService {
 
         return categoryResponse;
 
+    }
+
+    @Override
+    public List<CategoryResponse> getCategories() {
+        return categoryRepository.findAll(Sort.by("categoryName")).stream()
+                .map(CategoryMapper::toCategoryResponse)
+                .toList();
     }
 }

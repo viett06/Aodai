@@ -6,6 +6,8 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Positive;
 import lombok.*;
 
+import org.hibernate.annotations.ColumnDefault;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -33,6 +35,11 @@ public class Product {
     @Column(nullable = false, precision = 10, scale = 2)
     @Positive
     private BigDecimal price;
+
+    // Đã xóa: ẩn khỏi cửa hàng và không bán được nữa, đơn cũ vẫn giữ
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean deleted;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -66,6 +73,11 @@ public class Product {
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+    }
+
+    // Số lượng còn bán được. Sản phẩm thêm thẳng vào database có thể chưa có dòng inventory
+    public int getAvailableQuantity() {
+        return deleted || inventory == null ? 0 : inventory.getQuantity();
     }
 
 }

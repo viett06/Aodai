@@ -22,6 +22,11 @@ public interface OrderService {
 
     OrderResponse getOrder(UUID userId, Long orderId);
 
+    // Dành cho admin: đơn của mọi khách, kèm thông tin người đặt. status và keyword có thể là null
+    Page<OrderResponse> searchOrders(OrderStatus status, String keyword, Pageable pageable);
+
+    OrderResponse getAnyOrder(Long orderId);
+
     void confirmOrder(Long orderId, OrderStatus orderStatus, PaymentStatus paymentStatus, String note);
 
     void cancelOrder(UUID userId, Long orderId, String notes);

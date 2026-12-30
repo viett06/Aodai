@@ -54,7 +54,7 @@ class CartApiTest {
 
     @BeforeEach
     void setUp() {
-        for (String table : List.of("order_history", "order_items", "payments", "orders",
+        for (String table : List.of("order_history", "order_items", "payments", "shipments", "orders",
                 "cart_items", "carts", "inventory", "products", "category", "users")) {
             jdbc.update("delete from " + table);
         }
@@ -237,7 +237,7 @@ class CartApiTest {
 
     private ResultActions checkout(String token) throws Exception {
         return send(post("/api/v1/orders/from-cart"), token,
-                Map.of("shippingAddress", "Ha Noi", "paymentMethod", "COD"));
+                Map.of("recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "COD"));
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {

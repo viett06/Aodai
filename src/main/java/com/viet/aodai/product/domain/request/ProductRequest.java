@@ -14,6 +14,9 @@ import java.security.PrivateKey;
 @NoArgsConstructor
 @Builder
 public class ProductRequest {
+    // Bắt buộc khi tạo. Khi sửa mà bỏ trống thì giữ ảnh và tồn kho cũ
+    public interface OnCreate {}
+
     @NotBlank(message = "Product name is required and cannot be empty")
     @Size(min = 3, max = 100, message = "Product name must be between 3 and 100 characters")
     private String name;
@@ -25,7 +28,7 @@ public class ProductRequest {
     @Size(min = 2, max = 100, message = "Brand must be between 2 and 100 characters")
     private String brand;
 
-    @NotNull(message = "Image is required")
+    @NotNull(message = "Image is required", groups = OnCreate.class)
     private MultipartFile image;
 
     @NotNull(message = "Price is required")
@@ -38,7 +41,7 @@ public class ProductRequest {
     @Positive(message = "Category ID must be a positive number")
     private Long categoryId;
 
-    @NotNull(message = "Quantity is required")
+    @NotNull(message = "Quantity is required", groups = OnCreate.class)
     @Min(value = 0, message = "Quantity must be between 0 and 10000")
     @Max(value = 10000, message = "Quantity must be between 0 and 10000")
     private Integer quantity;

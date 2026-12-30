@@ -124,11 +124,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public Page<OrderResponse> getOrders(UUID userId, Pageable pageable) {
-        return orderRepository.findByUserId(userId, pageable).map(order -> {
-            OrderResponse response = OrderMapper.toOrderResponse(order);
-            response.setPaymentResponse(PaymentMapper.toPaymentResponse(order.getPayment()));
-            return response;
-        });
+        return orderRepository.findByUserId(userId, pageable).map(this::buildOrderSummary);
     }
 
     @Override
@@ -141,6 +137,29 @@ public class OrderServiceImpl implements OrderService {
         // Mã QR chuyển khoản dùng lại được. Link VNPay, MoMo thì có hạn, phải lấy link mới qua /api/payment/initiate
         Payment payment = order.getPayment();
         return buildOrderResponse(order, payment.getStatus() == PaymentStatus.PENDING ? payment.getQrUrl() : null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> searchOrders(OrderStatus status, String keyword, Pageable pageable) {
+        String lowerKeyword = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+
+        return orderRepository.searchOrders(status, lowerKeyword, pageable).map(order -> {
+            OrderResponse response = buildOrderSummary(order);
+            response.setCustomer(OrderMapper.toCustomerResponse(order.getUser()));
+            return response;
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderResponse getAnyOrder(Long orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+
+        OrderResponse response = buildOrderResponse(order, null);
+        response.setCustomer(OrderMapper.toCustomerResponse(order.getUser()));
+        return response;
     }
 
     @Override
@@ -230,6 +249,12 @@ public class OrderServiceImpl implements OrderService {
         }
 
         return user;
+    }
+
+    private OrderResponse buildOrderSummary(Order order) {
+        OrderResponse response = OrderMapper.toOrderResponse(order);
+        response.setPaymentResponse(PaymentMapper.toPaymentResponse(order.getPayment()));
+        return response;
     }
 
     private OrderResponse buildOrderResponse(Order order, String paymentUrl) {

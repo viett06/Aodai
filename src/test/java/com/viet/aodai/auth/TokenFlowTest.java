@@ -58,7 +58,7 @@ class TokenFlowTest {
     @AfterEach
     void cleanUp() {
         for (String table : List.of("invalidate_tokens", "refresh_tokens", "order_history", "order_items",
-                "payments", "orders", "cart_items", "carts", "users")) {
+                "payments", "shipments", "orders", "cart_items", "carts", "users")) {
             jdbc.update("delete from " + table);
         }
     }

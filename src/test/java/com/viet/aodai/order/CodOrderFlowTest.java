@@ -59,7 +59,7 @@ class CodOrderFlowTest {
 
     @BeforeEach
     void setUp() {
-        for (String table : List.of("order_history", "order_items", "payments", "orders",
+        for (String table : List.of("order_history", "order_items", "payments", "shipments", "orders",
                 "cart_items", "carts", "inventory", "products", "category", "users")) {
             jdbc.update("delete from " + table);
         }
@@ -123,10 +123,10 @@ class CodOrderFlowTest {
     @Test
     void invalidOrdersAreRejected() throws Exception {
         send(post("/api/v1/orders/direct"), aliceToken,
-                Map.of("productId", redDress, "shippingAddress", "Ha Noi", "paymentMethod", "COD"))
+                Map.of("productId", redDress, "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "COD"))
                 .andExpect(status().isBadRequest());
         send(post("/api/v1/orders/direct"), aliceToken, Map.of("productId", redDress, "quantity", 1,
-                "shippingAddress", "Ha Noi", "paymentMethod", "PAYPAL"))
+                "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "PAYPAL"))
                 .andExpect(status().isBadRequest());
 
         assertThat(count("orders")).isZero();
@@ -138,7 +138,7 @@ class CodOrderFlowTest {
     void unconfiguredGatewaysAreRejected() throws Exception {
         for (String method : List.of("VNPAY", "MOMO", "BANK_TRANSFER")) {
             send(post("/api/v1/orders/direct"), aliceToken, Map.of("productId", redDress, "quantity", 1,
-                    "shippingAddress", "Ha Noi", "paymentMethod", method))
+                    "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", method))
                     .andExpect(status().isServiceUnavailable());
         }
 
@@ -308,6 +308,61 @@ class CodOrderFlowTest {
         orders(aliceToken, "2000000000", "20").andExpect(status().isBadRequest());
     }
 
+    // ---------------------------------------------------------------- admin xem đơn
+
+    @Test
+    void adminFindsOrdersOfAllCustomers() throws Exception {
+        long first = placeOrder(aliceToken, redDress, 1);
+        long second = placeOrder(bobToken, redDress, 1);
+        long third = placeOrder(aliceToken, blueDress, 1);
+        changeStatus(adminToken, second, "PROCESSING_FINISH", "PENDING").andExpect(status().isOk());
+        String firstNumber = jdbc.queryForObject("select order_number from orders where id = ?", String.class, first);
+
+        assertThat(adminOrders()).containsExactly(third, second, first);
+        assertThat(adminOrders("size", "2", "page", "1")).containsExactly(first);
+        assertThat(adminOrders("status", "PENDING")).containsExactly(third, first);
+        assertThat(adminOrders("status", "SHIPPED")).isEmpty();
+        assertThat(adminOrders("keyword", " " + firstNumber.toLowerCase() + " ")).containsExactly(first);
+        assertThat(adminOrders("keyword", "BOB@example")).containsExactly(second);
+        assertThat(adminOrders("keyword", "alice", "status", "PENDING")).containsExactly(third, first);
+        assertThat(adminOrders("keyword", "%")).isEmpty();
+        assertThat(adminOrders("keyword", "_")).isEmpty();
+
+        send(get("/api/v1/admin/orders").param("status", "PROCESSING_FINISH"), adminToken, null)
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].customer.username").value("bob"))
+                .andExpect(jsonPath("$.data.content[0].customer.email").value("bob@example.com"))
+                .andExpect(jsonPath("$.data.content[0].customer.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].paymentResponse.paymentMethod").value("COD"));
+        send(get("/api/v1/admin/orders").param("status", "LOST"), adminToken, null).andExpect(status().isBadRequest());
+        send(get("/api/v1/admin/orders").param("size", "101"), adminToken, null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminOpensAnyOrderWithCustomerAndNotes() throws Exception {
+        long orderId = data(send(post("/api/v1/orders/direct"), aliceToken, Map.of("productId", redDress, "quantity", 2,
+                "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "COD", "notes", "Giao buổi sáng"))
+                .andExpect(status().isCreated())).get("orderId").asLong();
+
+        send(get("/api/v1/admin/orders/" + orderId), adminToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.customer.username").value("alice"))
+                .andExpect(jsonPath("$.data.notes").value("Giao buổi sáng"))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.history.length()").value(1));
+        send(get("/api/v1/admin/orders/" + (orderId + 1)), adminToken, null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void customersCannotUseAdminOrderPages() throws Exception {
+        long orderId = placeOrder(aliceToken, redDress, 1);
+
+        for (String url : List.of("/api/v1/admin/orders", "/api/v1/admin/orders/" + orderId)) {
+            send(get(url), aliceToken, null).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+            mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        }
+    }
+
     // ---------------------------------------------------------------- hủy
 
     @Test
@@ -373,12 +428,12 @@ class CodOrderFlowTest {
 
     private ResultActions orderNow(String token, long productId, int quantity) throws Exception {
         return send(post("/api/v1/orders/direct"), token, Map.of("productId", productId, "quantity", quantity,
-                "shippingAddress", "Ha Noi", "paymentMethod", "COD"));
+                "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "COD"));
     }
 
     private ResultActions checkoutCart(String token) throws Exception {
         return send(post("/api/v1/orders/from-cart"), token,
-                Map.of("shippingAddress", "Ha Noi", "paymentMethod", "COD"));
+                Map.of("recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "COD"));
     }
 
     private ResultActions reorder(String token, long orderId) throws Exception {
@@ -387,6 +442,18 @@ class CodOrderFlowTest {
 
     private ResultActions orders(String token, String page, String size) throws Exception {
         return send(get("/api/v1/orders").param("page", page).param("size", size), token, null);
+    }
+
+    private List<Long> adminOrders(String... params) throws Exception {
+        MockHttpServletRequestBuilder request = get("/api/v1/admin/orders");
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode order : data(send(request, adminToken, null).andExpect(status().isOk())).get("content")) {
+            ids.add(order.get("orderId").asLong());
+        }
+        return ids;
     }
 
     private ResultActions getOrder(String token, long orderId) throws Exception {

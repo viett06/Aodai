@@ -1,6 +1,7 @@
 package com.viet.aodai.user.controller;
 
 
+import com.viet.aodai.user.domain.request.ProfileRequest;
 import com.viet.aodai.user.domain.request.RegisterRequest;
 import com.viet.aodai.user.domain.response.UserResponse;
 import com.viet.aodai.user.service.impl.UserServiceImpl;
@@ -30,6 +31,14 @@ public class UserController {
     public ResponseEntity<UserResponse> getUser(@PathVariable("userId") UUID userId){
         UserResponse userResponse = userService.getUser(userId);
         return ResponseEntity.ok(userResponse);
+    }
+
+    // Chỉ chủ tài khoản được sửa
+    @PutMapping("/user/{userId}")
+    @PreAuthorize("#userId.toString() == authentication.name")
+    public ResponseEntity<UserResponse> updateProfile(@PathVariable("userId") UUID userId,
+                                                      @Valid @RequestBody ProfileRequest request){
+        return ResponseEntity.ok(userService.updateProfile(userId, request));
     }
 
 }

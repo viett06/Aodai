@@ -38,6 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -99,6 +100,36 @@ class AuthFlowTest {
         jdbc.update("update users set role = 'ADMIN' where username = 'bob'");
         getProfile(accessToken("bob")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("alice@example.com"));
+    }
+
+    @Test
+    void ownerUpdatesProfileButNothingElse() throws Exception {
+        updateProfile(accessToken("alice"), Map.of("fullName", "Nguyễn Lan", "phoneNumber", "0912345678",
+                "address", "12 Hàng Bông", "email", "new@example.com", "role", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Nguyễn Lan"));
+
+        getProfile(accessToken("alice")).andExpect(jsonPath("$.phoneNumber").value("0912345678"))
+                .andExpect(jsonPath("$.address").value("12 Hàng Bông"))
+                .andExpect(jsonPath("$.email").value("alice@example.com"))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"));
+        login("alice", PASSWORD).andExpect(status().isOk());
+
+        // trường không gửi thì được xóa
+        updateProfile(accessToken("alice"), Map.of("fullName", "Lan")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.phoneNumber").isEmpty());
+        updateProfile(accessToken("alice"), Map.of("phoneNumber", "0".repeat(16))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.phoneNumber").isNotEmpty());
+    }
+
+    @Test
+    void onlyOwnerCanUpdateAProfile() throws Exception {
+        register("bob", "bob@example.com", PASSWORD, PASSWORD).andExpect(status().isOk());
+        updateProfile(accessToken("bob"), Map.of("fullName", "Bob")).andExpect(status().isForbidden());
+
+        jdbc.update("update users set role = 'ADMIN' where username = 'bob'");
+        updateProfile(accessToken("bob"), Map.of("fullName", "Bob")).andExpect(status().isForbidden());
+        getProfile(accessToken("alice")).andExpect(jsonPath("$.fullName").isEmpty());
     }
 
     @Test
@@ -354,6 +385,11 @@ class AuthFlowTest {
     // Hồ sơ của alice
     private ResultActions getProfile(String token) throws Exception {
         return mvc.perform(get("/user/v1/user/" + userId).header("Authorization", "Bearer " + token));
+    }
+
+    private ResultActions updateProfile(String token, Object profile) throws Exception {
+        return mvc.perform(put("/user/v1/user/" + userId).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)));
     }
 
     private ResultActions postJson(String url, Object payload) throws Exception {

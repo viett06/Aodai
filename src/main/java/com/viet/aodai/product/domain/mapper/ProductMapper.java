@@ -27,6 +27,18 @@ public class ProductMapper {
                 .build();
     }
 
+    // Có ảnh mới thì thay ảnh cũ, không thì giữ nguyên
+    public void updateProduct(Product product, ProductRequest productRequest){
+        product.setName(productRequest.getName());
+        product.setDescription(productRequest.getDescription());
+        product.setBrand(productRequest.getBrand());
+        product.setPrice(productRequest.getPrice());
+        if (productRequest.getImage() != null) {
+            fileUpload.deleteAfterCommit(product.getImage());
+            product.setImage(convertImgUrl(productRequest.getImage()));
+        }
+    }
+
     public ProductResponse toProductResponse(Product product){
         return ProductResponse.builder()
                 .id(product.getId())

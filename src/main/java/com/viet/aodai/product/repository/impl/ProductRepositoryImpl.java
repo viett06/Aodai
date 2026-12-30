@@ -18,7 +18,10 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
@@ -51,6 +54,15 @@ public class ProductRepositoryImpl implements com.viet.aodai.product.repository.
 
     }
 
+    // Ký tự thứ i của ACCENTED bỏ dấu thành ký tự thứ i của PLAIN. TRANSLATE có sẵn trong PostgreSQL,
+    // còn unaccent thì phải cài thêm extension
+    private static final String LOWER_ACCENTED =
+            "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ";
+    private static final String LOWER_PLAIN =
+            "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+    private static final String ACCENTED = LOWER_ACCENTED + LOWER_ACCENTED.toUpperCase(Locale.ROOT);
+    private static final String PLAIN = LOWER_PLAIN + LOWER_PLAIN;
+
     private static final Map<String, String> SORT_COLUMN_MAP = Map.of(
             "name", "p.name",
             "price", "p.price",
@@ -64,17 +76,21 @@ public class ProductRepositoryImpl implements com.viet.aodai.product.repository.
 
         Map<String, Object> params = new LinkedHashMap<>();
 
-        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        StringBuilder where = new StringBuilder(" WHERE p.deleted = FALSE ");
 
         if (StringUtils.hasText(req.getKeyword())){
-            where.append("""
-                    AND (
-                    LOWER(p.name) LIKE LOWER(:keyword)
-                    OR LOWER(p.brand) LIKE LOWER(:keyword)
-                    OR LOWER(p.description) LIKE LOWER(:keyword)
-                    )
-                    """);
-            params.put("keyword", "%" + escapeLike(req.getKeyword().trim()) + "%");
+            String keyword = req.getKeyword().trim();
+            // Gõ không dấu ("mat ong") thì so sánh không dấu. Có gõ dấu thì phải đúng dấu,
+            // nếu không "đỏ" sẽ ra cả "đóng"
+            String column = removeAccents(keyword).equals(keyword)
+                    ? "LOWER(TRANSLATE(%s, '" + ACCENTED + "', '" + PLAIN + "'))"
+                    : "LOWER(%s)";
+            where.append(" AND (")
+                    .append(Stream.of("p.name", "p.brand", "p.description")
+                            .map(name -> column.formatted(name) + " LIKE LOWER(:keyword)")
+                            .collect(Collectors.joining(" OR ")))
+                    .append(") ");
+            params.put("keyword", "%" + escapeLike(keyword) + "%");
         }
 
         if (StringUtils.hasText(req.getBrand())){
@@ -145,6 +161,17 @@ public class ProductRepositoryImpl implements com.viet.aodai.product.repository.
 
         return new SqlHolder(dataSql, countSQL, params);
 
+    }
+
+    private static String removeAccents(String text){
+        StringBuilder plain = new StringBuilder(text);
+        for (int i = 0; i < plain.length(); i++) {
+            int index = ACCENTED.indexOf(plain.charAt(i));
+            if (index >= 0) {
+                plain.setCharAt(i, PLAIN.charAt(index));
+            }
+        }
+        return plain.toString();
     }
 
     // % và _ người dùng gõ là ký tự thường, không phải ký tự đại diện của LIKE

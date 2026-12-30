@@ -56,11 +56,44 @@ public class ProductServiceImpl implements ProductService {
         return buildProductResponse(product);
     }
 
+    @Transactional
+    @Override
+    public ProductResponse updateProduct(Long productId, ProductRequest productRequest) {
+        Product product = findProduct(productId);
+        Category category = categoryRepository.findById(productRequest.getCategoryId())
+                .orElseThrow(()-> new AuthException("category not found"));
+
+        productMapper.updateProduct(product, productRequest);
+        product.setCategory(category);
+
+        if (productRequest.getQuantity() != null) {
+            Inventory inventory = product.getInventory();
+            if (inventory == null) {
+                inventory = new Inventory();
+                inventory.setProduct(product);
+                product.setInventory(inventory);
+            }
+            inventory.setQuantity(productRequest.getQuantity());
+            inventoryRepository.save(inventory);
+        }
+
+        return buildProductResponse(product);
+    }
+
+    @Transactional
+    @Override
+    public void deleteProduct(Long productId) {
+        findProduct(productId).setDeleted(true);
+    }
+
     @Transactional(readOnly = true)
     @Override
     public ProductResponse getProduct(Long productId) {
-        return productRepository.findById(productId)
-                .map(this::buildProductResponse)
+        return buildProductResponse(findProduct(productId));
+    }
+
+    private Product findProduct(Long productId) {
+        return productRepository.findByIdAndDeletedFalse(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
     }
 

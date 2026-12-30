@@ -79,20 +79,12 @@ public class OrderProcessorImpl implements OrderProcessor {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found"));
 
-        OrderStatus oldStatus = order.getStatus();
-
-        order.setStatus(OrderStatus.PROCESSING_FINISH);
-
-        OrderHistory history = OrderHistory.builder()
-                .order(order)
-                .oldStatus(oldStatus)
-                .newStatus(OrderStatus.PROCESSING_FINISH)
-                .changedBy(UserRole.ADMIN.name())
-                .notes(notes != null ? notes : "Manually confirmed by admin")
-                .build();
-
+        OrderHistory history = order.changeStatus(
+                OrderStatus.PROCESSING_FINISH,
+                UserRole.ADMIN.name(),
+                notes != null ? notes : "Manually confirmed by admin"
+        );
         orderHistoryRepository.save(history);
-        order.getHistory().add(history);
 
         orderRepository.save(order);
         log.info("Order {} manually confirmed by admin", orderId);

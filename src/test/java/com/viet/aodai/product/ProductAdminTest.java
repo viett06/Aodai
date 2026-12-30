@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -21,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -40,8 +42,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,8 +71,8 @@ class ProductAdminTest {
 
     @BeforeEach
     void setUp() {
-        for (String table : List.of("order_history", "order_items", "payments", "orders",
-                "inventory", "products", "category", "users")) {
+        for (String table : List.of("order_history", "order_items", "payments", "shipments", "orders",
+                "cart_items", "carts", "inventory", "products", "category", "users")) {
             jdbc.update("delete from " + table);
         }
         adminToken = tokens.generateAccessToken(user("admin", UserRole.ADMIN));
@@ -96,7 +100,7 @@ class ProductAdminTest {
         mvc.perform(post("/api/v1/orders/direct").header("Authorization", "Bearer " + customerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("productId", product.get("id").asLong(),
-                                "quantity", 2, "shippingAddress", "Ha Noi", "paymentMethod", "COD"))))
+                                "quantity", 2, "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "COD"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.totalAmount").value(4_000_000));
     }
@@ -184,6 +188,90 @@ class ProductAdminTest {
         assertThat(count("products")).isZero();
     }
 
+    // ---------------------------------------------------------------- sửa, xóa
+
+    @Test
+    void updateKeepsImageAndStockUnlessSent() throws Exception {
+        long categoryId = createCategory();
+        JsonNode product = data(createProduct(adminToken, PNG, form(categoryId)));
+        long id = product.get("id").asLong();
+        String oldImage = product.get("image").asText();
+        Map<String, String> changes = form(categoryId, "name", "Áo dài tím", "price", "1500000");
+        changes.remove("quantity");
+
+        updateProduct(adminToken, id, null, changes).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Áo dài tím"))
+                .andExpect(jsonPath("$.data.price").value(1_500_000))
+                .andExpect(jsonPath("$.data.image").value(oldImage))
+                .andExpect(jsonPath("$.data.inventoryDTO.quantity").value(5));
+        verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
+
+        String newImage = data(updateProduct(adminToken, id, PNG, form(categoryId, "quantity", "9"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryDTO.quantity").value(9))).get("image").asText();
+        ArgumentCaptor<DeleteObjectRequest> delete = ArgumentCaptor.forClass(DeleteObjectRequest.class);
+        verify(s3).deleteObject(delete.capture());
+        assertThat(newImage).isNotEqualTo(oldImage);
+        assertThat(oldImage).endsWith(delete.getValue().key());
+        mvc.perform(get("/api/v1/products/" + id)).andExpect(jsonPath("$.data.image").value(newImage));
+    }
+
+    @Test
+    void failedUpdateKeepsOldImage() throws Exception {
+        long categoryId = createCategory();
+        long id = data(createProduct(adminToken, PNG, form(categoryId))).get("id").asLong();
+        when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenThrow(SdkClientException.create("S3 is down"));
+
+        updateProduct(adminToken, id, PNG, form(categoryId, "name", "Tên mới")).andExpect(status().isServiceUnavailable());
+        updateProduct(adminToken, id, null, form(categoryId, "price", "0")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.price").isNotEmpty());
+
+        verify(s3, never()).deleteObject(any(DeleteObjectRequest.class));
+        mvc.perform(get("/api/v1/products/" + id)).andExpect(jsonPath("$.data.name").value("Áo dài đỏ"));
+    }
+
+    @Test
+    void deletedProductLeavesTheShopButStaysInPastOrders() throws Exception {
+        long id = data(createProduct(adminToken, PNG, form(createCategory()))).get("id").asLong();
+        long orderId = data(order(id).andExpect(status().isCreated())).get("orderId").asLong();
+        send(post("/api/v1/cart/items"), customerToken, Map.of("productId", id, "quantity", 1)).andExpect(status().isOk());
+
+        send(delete("/api/v1/products/" + id), adminToken, null).andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/products/" + id)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/products/search")).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/products/brands")).andExpect(jsonPath("$.data").isEmpty());
+        send(get("/api/v1/orders/" + orderId), customerToken, null)
+                .andExpect(jsonPath("$.data.items[0].productName").value("Áo dài đỏ"));
+
+        // còn trong giỏ nhưng không mua được, kể cả khi hàng được trả về kho
+        send(patch("/api/v1/orders/" + orderId + "/cancel"), customerToken, null).andExpect(status().isOk());
+        send(get("/api/v1/cart"), customerToken, null)
+                .andExpect(jsonPath("$.data.items[0].available").value(false))
+                .andExpect(jsonPath("$.data.items[0].stockQuantity").value(0));
+        order(id).andExpect(status().isConflict());
+        send(post("/api/v1/orders/" + orderId + "/reorder").param("paymentMethod", "COD"), customerToken, null)
+                .andExpect(status().isConflict());
+        send(post("/api/v1/cart/items"), customerToken, Map.of("productId", id, "quantity", 1))
+                .andExpect(status().isConflict());
+
+        send(delete("/api/v1/products/" + id), adminToken, null).andExpect(status().isNotFound());
+        updateProduct(adminToken, id, null, form(1)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void onlyAdminCanUpdateOrDelete() throws Exception {
+        long categoryId = createCategory();
+        long id = data(createProduct(adminToken, PNG, form(categoryId))).get("id").asLong();
+
+        updateProduct(customerToken, id, null, form(categoryId)).andExpect(status().isForbidden());
+        send(delete("/api/v1/products/" + id), customerToken, null).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/products/" + id)).andExpect(status().isUnauthorized());
+
+        mvc.perform(get("/api/v1/products/" + id)).andExpect(status().isOk());
+    }
+
     @Test
     void categoryNameMustBeUniqueIgnoringCase() throws Exception {
         createCategory(adminToken, "  Wedding ").andExpect(status().isCreated())
@@ -232,6 +320,29 @@ class ProductAdminTest {
         }
         form.forEach(request::param);
         return mvc.perform(request.header("Authorization", "Bearer " + token));
+    }
+
+    private ResultActions updateProduct(String token, long id, MockMultipartFile image, Map<String, String> form)
+            throws Exception {
+        MockMultipartHttpServletRequestBuilder request = multipart(HttpMethod.PUT, "/api/v1/products/" + id);
+        if (image != null) {
+            request.file(image);
+        }
+        form.forEach(request::param);
+        return mvc.perform(request.header("Authorization", "Bearer " + token));
+    }
+
+    private ResultActions order(long productId) throws Exception {
+        return send(post("/api/v1/orders/direct"), customerToken, Map.of("productId", productId, "quantity", 1,
+                "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", "COD"));
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {
+        request.header("Authorization", "Bearer " + token);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        return mvc.perform(request);
     }
 
     private void expectFieldError(String field, MockMultipartFile image, Map<String, String> form) throws Exception {

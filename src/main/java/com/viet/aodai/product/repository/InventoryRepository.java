@@ -14,7 +14,7 @@ import java.util.Optional;
 public interface InventoryRepository extends JpaRepository<Inventory,Long>, InventoryRepositoryCustom {
 
     // Kiểm tra và trừ kho trong một câu lệnh, để hai người mua cùng lúc không bán quá số lượng.
-    // Trả về 0 nếu không đủ hàng.
+    // Trả về 0 nếu không đủ hàng hoặc sản phẩm đã xóa.
     @Modifying
     @Query(
             value = """
@@ -22,6 +22,7 @@ public interface InventoryRepository extends JpaRepository<Inventory,Long>, Inve
                     SET quantity = quantity - :quantity, updated_at = NOW()
                     WHERE product_id = :productId
                     AND quantity >= :quantity
+                    AND product_id NOT IN (SELECT id FROM products WHERE deleted)
                     """,
             nativeQuery = true
     )
@@ -38,6 +39,13 @@ public interface InventoryRepository extends JpaRepository<Inventory,Long>, Inve
     )
     int increaseStock(@Param("productId") Long productId, @Param("quantity") int quantity);
 
-    @Query(value = "SELECT quantity FROM inventory WHERE product_id = :productId", nativeQuery = true)
+    @Query(
+            value = """
+                    SELECT CASE WHEN p.deleted THEN 0 ELSE i.quantity END
+                    FROM inventory i JOIN products p ON p.id = i.product_id
+                    WHERE i.product_id = :productId
+                    """,
+            nativeQuery = true
+    )
     Optional<Integer> findQuantityByProduct(@Param("productId") Long productId);
 }

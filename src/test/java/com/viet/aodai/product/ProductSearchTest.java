@@ -41,7 +41,7 @@ class ProductSearchTest {
 
     @BeforeEach
     void setUp() {
-        for (String table : List.of("order_history", "order_items", "payments", "orders",
+        for (String table : List.of("order_history", "order_items", "payments", "shipments", "orders",
                 "cart_items", "inventory", "products", "category")) {
             jdbc.update("delete from " + table);
         }
@@ -72,6 +72,16 @@ class ProductSearchTest {
         assertThat(names("keyword", "ÁO DÀI")).containsExactlyInAnyOrder("Áo dài đỏ", "Áo dài trắng", "Khăn đóng");
         assertThat(names("keyword", "việt")).containsExactly("Áo dài trắng");
         assertThat(names("keyword", "không có")).isEmpty();
+    }
+
+    @Test
+    void keywordWithoutAccentsMatchesAccentedText() throws Exception {
+        assertThat(names("keyword", "ao dai do")).containsExactly("Áo dài đỏ");
+        assertThat(names("keyword", "KHAN DONG")).containsExactly("Khăn đóng");
+        assertThat(names("keyword", "viet tien")).containsExactly("Áo dài trắng");
+        // gõ có dấu thì phải đúng dấu: "đỏ" không ra "đóng"
+        assertThat(names("keyword", "đỏ")).containsExactly("Áo dài đỏ");
+        assertThat(names("keyword", "áo dái")).isEmpty();
     }
 
     @Test

@@ -33,7 +33,7 @@ public class CartMapper {
 
     private static CartItemResponse toCartItemResponse(CartItem item) {
         Product product = item.getProduct();
-        int stock = product.getInventory() == null ? 0 : product.getInventory().getQuantity();
+        int stock = product.getAvailableQuantity();
         return CartItemResponse.builder()
                 .productId(product.getId())
                 .productName(product.getName())

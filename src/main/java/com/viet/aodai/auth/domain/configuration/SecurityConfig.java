@@ -37,6 +37,7 @@ public class SecurityConfig {
     private static String[] PUBLIC_GET_ENDPOINTS ={
             "/api/v1/products/*", // tìm kiếm, danh sách hãng, chi tiết sản phẩm
             "/api/v1/categories",
+            "/api/v1/shipping/options",
             "/api/payment/webhook/vnpay",
             "/api/payment/return/*"
     };

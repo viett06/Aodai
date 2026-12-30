@@ -97,7 +97,7 @@ class PaymentFlowTest {
 
     @BeforeEach
     void setUp() {
-        for (String table : List.of("order_history", "order_items", "payments", "orders",
+        for (String table : List.of("order_history", "order_items", "payments", "shipments", "orders",
                 "cart_items", "carts", "inventory", "products", "category", "users")) {
             jdbc.update("delete from " + table);
         }
@@ -527,7 +527,7 @@ class PaymentFlowTest {
 
     private ResultActions orderNow(String token, String paymentMethod, int quantity) throws Exception {
         return send(post("/api/v1/orders/direct"), token, Map.of("productId", dress, "quantity", quantity,
-                "shippingAddress", "Ha Noi", "paymentMethod", paymentMethod));
+                "recipientName", "Lan", "recipientPhone", "0912345678", "shippingAddress", "Ha Noi", "paymentMethod", paymentMethod));
     }
 
     private ResultActions initiate(String token, JsonNode order) throws Exception {

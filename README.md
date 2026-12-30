@@ -127,7 +127,7 @@ Server chạy ngoài Docker không đọc file `.env`, nên `DB_PASSWORD` trong 
 docker compose stop server
 ```
 
-Muốn đổi cấu trúc bảng, thêm file mới vào `src/main/resources/db/migration` (ví dụ `V6__them_cot.sql`). Không sửa file đã chạy, vì Flyway sẽ báo lỗi khi khởi động.
+Muốn đổi cấu trúc bảng, thêm file mới vào `src/main/resources/db/migration` (ví dụ `V8__them_cot.sql`). Không sửa file đã chạy, vì Flyway sẽ báo lỗi khi khởi động.
 
 ## Cấu hình
 
@@ -140,6 +140,8 @@ Các biến đặt trong `.env`. Thiếu biến không bắt buộc thì app v�
 | `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | | Gửi OTP qua Gmail, dùng [App Password](https://support.google.com/accounts/answer/185833) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | | Gửi OTP qua SMS |
 | `AWS_ACCESS_KEY`, `AWS_SECRET_KEY`, `AWS_REGION`, `AWS_BUCKET_NAME` | | Lưu ảnh sản phẩm |
+| `SHIPPING_STANDARD_FEE`, `SHIPPING_EXPRESS_FEE` | | Phí giao tiêu chuẩn và giao nhanh. Mặc định 30000 và 50000 |
+| `SHIPPING_FREE_FROM` | | Tiền hàng từ mức này được miễn phí giao tiêu chuẩn. Mặc định 500000, đặt 0 để tắt |
 | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | | Thanh toán VNPay |
 | `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | | Thanh toán MoMo |
 | `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME` | | Tài khoản nhận chuyển khoản |
@@ -164,6 +166,7 @@ Access token có hạn 15 phút, refresh token có hạn 7 ngày.
 |---|---|---|---|
 | POST | `/user/v1/user` | Công khai | Đăng ký |
 | GET | `/user/v1/user/{userId}` | Chủ tài khoản, Admin | Xem thông tin người dùng |
+| PUT | `/user/v1/user/{userId}` | Chủ tài khoản | Đổi `fullName`, `phoneNumber`, `address`. Trường không gửi thì bị xóa |
 | POST | `/api/v1/auth/login` | Công khai | Bước 1: kiểm tra mật khẩu, trả về `sessionToken` |
 | POST | `/api/v1/auth/mfa/select` | Công khai | Bước 2: chọn `EMAIL` hoặc `SMS` để nhận OTP |
 | POST | `/api/v1/auth/mfa/verify` | Công khai | Bước 3: gửi OTP, nhận access token và refresh token |
@@ -182,6 +185,8 @@ Access token có hạn 15 phút, refresh token có hạn 7 ngày.
 | GET | `/api/v1/products/brands` | Công khai | Các hãng đang có sản phẩm |
 | GET | `/api/v1/categories` | Công khai | Tất cả danh mục |
 | POST | `/api/v1/products` | Admin | Tạo sản phẩm, gửi dạng `multipart/form-data` |
+| PUT | `/api/v1/products/{id}` | Admin | Sửa sản phẩm, gửi như khi tạo. Bỏ `image` hoặc `quantity` thì giữ ảnh và tồn kho cũ |
+| DELETE | `/api/v1/products/{id}` | Admin | Ẩn sản phẩm khỏi cửa hàng. Đơn cũ vẫn giữ sản phẩm này |
 | POST | `/api/v1/categories` | Admin | Tạo danh mục |
 
 Tham số tìm kiếm, đều không bắt buộc:
@@ -193,6 +198,8 @@ Tham số tìm kiếm, đều không bắt buộc:
 | `inStock` | `true` để chỉ lấy hàng còn trong kho |
 | `sortBy`, `sortDir` | Sắp xếp theo `name`, `brand`, `price` hoặc `created_at`; `ASC` hoặc `DESC` |
 | `page`, `size` | Trang bắt đầu từ 0, mặc định 20 sản phẩm mỗi trang |
+
+Gõ `keyword` không dấu thì tìm không phân biệt dấu ("ao dai" ra "áo dài"). Có gõ dấu thì phải đúng dấu.
 
 Ảnh sản phẩm là JPEG, PNG hoặc WebP, tối đa 5MB.
 
@@ -217,8 +224,25 @@ Tham số tìm kiếm, đều không bắt buộc:
 | POST | `/api/v1/orders/{id}/reorder?paymentMethod=COD` | Đăng nhập | Đặt lại đơn cũ |
 | PATCH | `/api/v1/orders/{id}/cancel` | Đăng nhập | Hủy đơn của mình |
 | PATCH | `/api/v1/orders/{id}/confirm` | Admin | Đổi `orderStatus` và `paymentStatus` |
+| GET | `/api/v1/admin/orders?status=PENDING&keyword=lan&page=0&size=20` | Admin | Đơn của mọi khách, mới nhất trước. `keyword` tìm theo mã đơn, username, email |
+| GET | `/api/v1/admin/orders/{id}` | Admin | Một đơn bất kỳ, kèm thông tin khách, sản phẩm và lịch sử |
+
+Đặt hàng (`from-cart`, `direct`) cần `recipientName`, `recipientPhone`, `shippingAddress` và `paymentMethod`. Không bắt buộc: `shippingMethod` (mặc định `STANDARD`), `billingAddress`, `notes`.
 
 Trạng thái đơn hàng: `PENDING` → `PROCESSING_FINISH` → `SHIPPED` → `DELIVERED`. Đơn hủy được cho tới khi giao xong. Khách xem được ghi chú (`note`) mà admin nhập khi đổi trạng thái.
+
+### Vận chuyển
+
+| Method | Đường dẫn | Quyền | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/shipping/options?subtotal=350000` | Công khai | Các cách giao, phí và số ngày giao của đơn có tiền hàng này |
+| PUT | `/api/v1/admin/orders/{id}/shipment` | Admin | Nhập `carrier`, `trackingNumber`, `estimatedDelivery`. Trường không gửi thì bị xóa |
+
+Có hai cách giao: `STANDARD` và `EXPRESS`. Phí tính theo tiền hàng, chưa phân biệt tỉnh thành hay cân nặng. Số ngày giao sửa ở `shipping.*` trong `application.properties`.
+
+Khi đặt hàng, phí giao được cộng vào `totalAmount` và số tiền thanh toán. Đơn trả về có `subtotal` (tiền hàng) và `shipmentResponse` (cách giao, phí, người nhận, mã vận đơn, ngày giao).
+
+Trạng thái giao hàng tự đi theo trạng thái đơn, không sửa riêng: `PENDING` → `PROCESSING` → `IN_TRANSIT` → `DELIVERED`, hoặc `CANCELLED`. Đơn đã giao hoặc đã hủy thì không đổi mã vận đơn được nữa.
 
 ### Thanh toán
 
@@ -315,7 +339,7 @@ docker compose up -d db
 ## Chưa hoàn thiện
 
 - VNPay và MoMo đã được kiểm thử bằng cổng giả lập theo tài liệu, chưa thử với tài khoản sandbox.
-- Chưa có API để admin xem đơn của mọi khách, sửa và xóa sản phẩm.
-- Vận chuyển mới có bảng dữ liệu, chưa có API.
-- Tìm kiếm phân biệt dấu tiếng Việt: gõ "ao dai" không ra "áo dài".
+- Chưa có API để admin sửa và xóa danh mục.
+- Chưa nối với hãng vận chuyển: admin tự nhập mã vận đơn, phí giao chưa tính theo tỉnh thành.
+- Đánh giá sản phẩm mới có bảng dữ liệu, chưa có API.
 - Phiên chờ nhập OTP lưu trong bộ nhớ, nên khởi động lại server là mất và chưa chạy được nhiều server cùng lúc.

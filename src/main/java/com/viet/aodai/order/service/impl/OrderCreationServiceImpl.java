@@ -20,6 +20,8 @@ import com.viet.aodai.payment.repository.PaymentRepository;
 import com.viet.aodai.product.domain.entity.Product;
 import com.viet.aodai.product.repository.InventoryRepository;
 import com.viet.aodai.product.repository.ProductRepository;
+import com.viet.aodai.shipment.domain.entity.Shipment;
+import com.viet.aodai.shipment.service.ShipmentService;
 import com.viet.aodai.user.domain.entity.User;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,7 @@ public class OrderCreationServiceImpl implements OrderCreationService {
     private final PaymentRepository paymentRepository;
     private final CartRepository cartRepository;
     private final InventoryRepository inventoryRepository;
+    private final ShipmentService shipmentService;
 
     @Override
     @Transactional
@@ -57,6 +60,8 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         for (CartItem cartItem : cartItems) {
             addItem(order, cartItem.getProduct(), cartItem.getQuantity());
         }
+        shipmentService.addShipment(order, request.getShippingMethod(),
+                request.getRecipientName(), request.getRecipientPhone());
 
         Order savedOrder = orderRepository.save(order);
         clearCart(cart);
@@ -72,6 +77,8 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         Order order = newOrder(user, OrderType.BUY_NOW, orderNumber,
                 request.getShippingAddress(), request.getBillingAddress(), request.getNotes());
         addItem(order, product, request.getQuantity());
+        shipmentService.addShipment(order, request.getShippingMethod(),
+                request.getRecipientName(), request.getRecipientPhone());
 
         return orderRepository.save(order);
     }
@@ -94,6 +101,10 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         for (OrderItem sourceItem : sourceItems) {
             addItem(order, sourceItem.getProduct(), sourceItem.getQuantity());
         }
+        // Giao như đơn cũ nhưng tính theo bảng phí hiện tại
+        Shipment source = sourceOrder.getShipment();
+        shipmentService.addShipment(order, source.getShippingMethod(),
+                source.getRecipientName(), source.getRecipientPhone());
 
         return orderRepository.save(order);
     }
@@ -105,7 +116,7 @@ public class OrderCreationServiceImpl implements OrderCreationService {
                 .user(user)
                 .orderType(type)
                 .status(OrderStatus.PENDING)
-                .totalAmount(BigDecimal.ZERO) // cộng dần trong addItem
+                .totalAmount(BigDecimal.ZERO) // cộng dần trong addItem và addShipment
                 .shippingAddress(shippingAddress)
                 .billingAddress(billingAddress)
                 .notes(notes)

@@ -7,6 +7,7 @@ import com.viet.aodai.user.domain.entity.User;
 import com.viet.aodai.core.common.exception.DuplicateResourceException;
 import com.viet.aodai.core.common.exception.UserNotFoundException;
 import com.viet.aodai.user.domain.mapper.UserMapper;
+import com.viet.aodai.user.domain.request.ProfileRequest;
 import com.viet.aodai.user.domain.request.RegisterRequest;
 import com.viet.aodai.user.domain.response.UserResponse;
 import com.viet.aodai.user.repository.UserRepository;
@@ -14,6 +15,7 @@ import com.viet.aodai.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -44,6 +46,16 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserResponse getUser(UUID userId){
         User user = userRepository.findUserById(userId).orElseThrow(()-> new UserNotFoundException("user not found"));
+        return UserMapper.toUserResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateProfile(UUID userId, ProfileRequest request){
+        User user = userRepository.findUserById(userId).orElseThrow(()-> new UserNotFoundException("user not found"));
+        user.setFullName(request.getFullName());
+        user.setPhoneNumber(request.getPhoneNumber());
+        user.setAddress(request.getAddress());
         return UserMapper.toUserResponse(user);
     }
 

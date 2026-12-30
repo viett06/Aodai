@@ -125,6 +125,7 @@ public class Order {
 
         this.history.add(historyEntry);
         this.status = newStatus;
+        this.shipment.followOrder(newStatus);
         this.updatedAt = LocalDateTime.now();
         return historyEntry;
     }

@@ -20,11 +20,15 @@ public class OrderResponse {
     private String orderNumber;
     private OrderType orderType;
     private OrderStatus status;
+    private BigDecimal subtotal; // tiền hàng, chưa gồm phí giao trong shipmentResponse
     private BigDecimal totalAmount;
     private String shippingAddress;
     private String billingAddress;
+    private String notes;
     private LocalDateTime createdAt;
 
+    // Chỉ có khi admin xem đơn
+    private OrderCustomerResponse customer;
     private PaymentResponse paymentResponse;
     private ShipmentResponse shipmentResponse;
     private List<OrderItemResponse> items;

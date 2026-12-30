@@ -90,6 +90,16 @@ public class FileUpload {
         }
     }
 
+    /** Xóa ảnh cũ sau khi transaction hiện tại lưu xong, để lỗi giữa chừng không làm mất ảnh đang dùng. */
+    public void deleteAfterCommit(String imgUrl) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteFile(imgUrl);
+            }
+        });
+    }
+
     private void deleteIfRolledBack(String url) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             return;

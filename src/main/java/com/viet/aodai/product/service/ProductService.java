@@ -12,6 +12,8 @@ import java.util.List;
 public interface ProductService {
 
     ProductResponse createProduct(ProductRequest productRequest);
+    ProductResponse updateProduct(Long productId, ProductRequest productRequest);
+    void deleteProduct(Long productId);
     ProductResponse getProduct(Long productId);
     List<String> getBrands();
 

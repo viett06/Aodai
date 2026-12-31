@@ -20,6 +20,13 @@ public class EmailServiceImpl implements SendOtpService {
     @Value("${spring.mail.username}")
     private String fromEmail;
 
+    @Value("${spring.mail.password}")
+    private String password;
+
+    @Override
+    public boolean isConfigured() {
+        return !fromEmail.isBlank() && !password.isBlank();
+    }
 
     @Override
     public void sendOtp(String email, String otp) {

@@ -80,7 +80,7 @@ curl http://localhost:8089/api/v1/products/search
 
 **4. Tạo tài khoản admin**
 
-Đăng nhập cần mã OTP gửi qua Gmail. Khi chưa cấu hình Gmail, hãy đăng ký tài khoản rồi tắt OTP và cấp quyền admin cho nó. Chỉ làm vậy trên máy phát triển.
+Đăng nhập cần mã OTP gửi qua Gmail hoặc SMS. Khi chưa cấu hình cả hai, đăng nhập trả lỗi 503; hãy đăng ký tài khoản rồi tắt OTP và cấp quyền admin cho nó. Chỉ làm vậy trên máy phát triển.
 
 ```bash
 curl -X POST http://localhost:8089/user/v1/user \
@@ -121,7 +121,7 @@ docker compose up -d db
 ./mvnw spring-boot:run
 ```
 
-Server chạy ngoài Docker không đọc file `.env`, nên `DB_PASSWORD` trong `.env` phải giống `spring.datasource.password` trong `application.properties`. Nếu `aodai-server` đang chạy thì dừng trước vì trùng cổng 8089:
+Chạy bằng IntelliJ cũng được: mở class `AodaiApplication` rồi bấm Run. Cả hai cách đều tự đọc file `.env` ở thư mục gốc dự án. Riêng `DB_PASSWORD` trong `.env` phải giống `spring.datasource.password` trong `application.properties`. Nếu `aodai-server` đang chạy thì dừng trước vì trùng cổng 8089:
 
 ```bash
 docker compose stop server
@@ -281,7 +281,7 @@ App không tự hoàn tiền. Khi khách trả tiền cho đơn đã hủy hoặ
 | 409 | Trùng dữ liệu, hết hàng, hoặc trạng thái đơn không cho phép |
 | 413 | Ảnh quá lớn |
 | 429 | Yêu cầu đặt lại mật khẩu quá nhiều lần |
-| 503 | S3 hoặc cổng thanh toán chưa cấu hình hay đang lỗi |
+| 503 | Gmail và Twilio, S3 hoặc cổng thanh toán chưa cấu hình; S3 hoặc cổng thanh toán đang lỗi |
 
 ## Cấu trúc dự án
 

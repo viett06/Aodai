@@ -7,6 +7,7 @@ import com.viet.aodai.auth.domain.response.AuthResponse;
 import com.viet.aodai.auth.domain.security.SessionService;
 import com.viet.aodai.auth.service.AuthStrategy;
 import com.viet.aodai.auth.service.MfaService;
+import com.viet.aodai.auth.service.SendOtpServiceCustom;
 import com.viet.aodai.auth.service.TokenService;
 import com.viet.aodai.core.common.exception.AccountIsLocked;
 import com.viet.aodai.core.common.exception.AuthException;
@@ -20,8 +21,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
 @Slf4j
 @Component
@@ -32,6 +31,7 @@ public class PasswordAuthStrategy implements AuthStrategy {
     private final SessionService sessionService;
     private final MfaService mfaService;
     private final TokenService tokenService;
+    private final SendOtpServiceCustom sendOtpServiceCustom;
 
     @Override
     public AuthResponse execute(Object request) {
@@ -99,22 +99,6 @@ public class PasswordAuthStrategy implements AuthStrategy {
                 .build();
     }
 
-    private List<MfaType> getAvailableAttempts(User user){
-        List<MfaType> types = new ArrayList<>();
-        if (user.getEmail() !=  null && user.isEmailVerified()){
-            types.add(MfaType.EMAIL);
-        }
-        if (user.getPhoneNumber() != null && user.isPhoneVerified()){
-            types.add(MfaType.SMS);
-        }
-        if (types.isEmpty()){
-            log.error("User {} has MFA enabled but no verified contact methods!",
-                    user.getUsername());
-            throw new AuthException("No verified MFA methods available. Please contact support.");
-        }
-        return types;
-    }
-
     private AuthResponse handleMfaDisabledUser(User user){
         log.warn("User {} has MFA DISABLED - generating tokens directly (security risk!)",
                 user.getUsername());
@@ -136,7 +120,7 @@ public class PasswordAuthStrategy implements AuthStrategy {
                 .message("Please select MFA method")
                 .sessionToken(sessionToken)
                 .mfaRequired(true)
-                .availableMfaTypes(getAvailableAttempts(user))
+                .availableMfaTypes(sendOtpServiceCustom.getAvailableTypes(user))
                 .build();
     }
 

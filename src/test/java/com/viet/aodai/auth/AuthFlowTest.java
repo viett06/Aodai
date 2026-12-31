@@ -206,6 +206,22 @@ class AuthFlowTest {
         selectEmail(session).andExpect(status().isOk());
     }
 
+    // Twilio chưa cấu hình thì không mời khách nhận mã qua SMS, dù số điện thoại đã xác minh
+    @Test
+    void onlyConfiguredOtpMethodsAreOffered() throws Exception {
+        jdbc.update("update users set phone_number = '0912345678', phone_verified = true");
+
+        JsonNode login = body(login("alice", PASSWORD).andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableMfaTypes.length()").value(1))
+                .andExpect(jsonPath("$.availableMfaTypes[0]").value("EMAIL")));
+        forgotPassword("alice@example.com").andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableMfaTypes.length()").value(1));
+
+        postJson("/api/v1/auth/mfa/select",
+                Map.of("sessionToken", login.get("sessionToken").asText(), "mfaType", "SMS"))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void resetPasswordThenLoginWithTheNewOne() throws Exception {
         String session = forgotPasswordSessionWithOtpSent();

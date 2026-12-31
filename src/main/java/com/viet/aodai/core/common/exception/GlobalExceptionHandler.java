@@ -77,6 +77,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
     }
 
+    @ExceptionHandler(OtpNotConfiguredException.class)
+    public ResponseEntity<Map<String,String>> handleOtpNotConfiguredException(OtpNotConfiguredException ex){
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", ex.getMessage()));
+    }
+
     @ExceptionHandler(PaymentGatewayException.class)
     public ResponseEntity<Map<String,String>> handlePaymentGatewayException(PaymentGatewayException ex){
         log.error("Payment gateway error", ex);

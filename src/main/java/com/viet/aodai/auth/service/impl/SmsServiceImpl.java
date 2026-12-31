@@ -26,14 +26,21 @@ public class SmsServiceImpl implements SendOtpService {
 
     @PostConstruct
     void init() {
-        Twilio.init(accountSid, authToken);
+        if (isConfigured()) {
+            Twilio.init(accountSid, authToken);
+        }
+    }
+
+    @Override
+    public boolean isConfigured() {
+        return !accountSid.isBlank() && !authToken.isBlank() && !fromNumber.isBlank();
     }
 
     @Override
     public void sendOtp(String phoneNumber, String otp) {
         try {
             Message.creator(
-                    new PhoneNumber(phoneNumber),
+                    new PhoneNumber(toInternational(phoneNumber)),
                     new PhoneNumber(fromNumber),
                     "Your OTP code is: " + otp
             ).create();
@@ -42,5 +49,11 @@ public class SmsServiceImpl implements SendOtpService {
             throw new AuthException("Failed to send OTP via SMS");
         }
 
+    }
+
+    // Khách nhập 0912 345 678, còn Twilio chỉ nhận dạng +84912345678
+    private static String toInternational(String phoneNumber) {
+        String digits = phoneNumber.replaceAll("[\\s.-]", "");
+        return digits.startsWith("0") ? "+84" + digits.substring(1) : digits;
     }
 }

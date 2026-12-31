@@ -9,6 +9,7 @@ import com.viet.aodai.auth.domain.response.AuthResponse;
 import com.viet.aodai.auth.domain.security.SessionService;
 import com.viet.aodai.auth.service.AuthStrategy;
 import com.viet.aodai.auth.service.MfaService;
+import com.viet.aodai.auth.service.SendOtpServiceCustom;
 import com.viet.aodai.core.common.exception.AuthException;
 import com.viet.aodai.user.domain.entity.User;
 import com.viet.aodai.user.repository.UserRepository;
@@ -26,6 +27,8 @@ public class MfaSelectionStrategy implements AuthStrategy {
     private final SessionService sessionService;
 
     private final MfaService mfaService;
+
+    private final SendOtpServiceCustom sendOtpServiceCustom;
 
     @Override
     public AuthResponse execute(Object request) {
@@ -78,17 +81,8 @@ public class MfaSelectionStrategy implements AuthStrategy {
     }
 
     private void validateMfaType(User user, MfaType mfaType){
-        switch (mfaType){
-            case EMAIL:
-                if (user.getEmail() == null || !user.isEmailVerified()){
-                    throw  new AuthException("Email MFA not available");
-                }
-                break;
-            case SMS:
-                if (user.getPhoneNumber() == null || !user.isPhoneVerified()){
-                    throw new AuthException("SMS MFA not available");
-                }
-                break;
+        if (!sendOtpServiceCustom.getAvailableTypes(user).contains(mfaType)) {
+            throw new AuthException(mfaType + " MFA not available");
         }
     }
 }

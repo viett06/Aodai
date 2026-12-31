@@ -11,6 +11,7 @@ import com.viet.aodai.auth.domain.response.AuthResponse;
 import com.viet.aodai.auth.domain.security.SessionService;
 import com.viet.aodai.auth.service.AuthService;
 import com.viet.aodai.auth.service.AuthStrategy;
+import com.viet.aodai.auth.service.SendOtpServiceCustom;
 import com.viet.aodai.auth.service.TokenService;
 import com.viet.aodai.core.common.exception.*;
 import com.viet.aodai.core.config.PasswordEncoderConfig;
@@ -23,7 +24,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +42,7 @@ public class AuthServiceImpl implements AuthService {
     private final TokenService tokenService;
     private final PasswordEncoderConfig passwordEncoderConfig;
     private final SessionService sessionService;
+    private final SendOtpServiceCustom sendOtpServiceCustom;
 
     @PostConstruct
     // tra cứu map thông qua key là step ở các class implement AuthStrategy
@@ -115,7 +116,7 @@ public class AuthServiceImpl implements AuthService {
             throw new StatusUserException("Account is not active");
         }
 
-        List<MfaType> availableMfaTypes = getAvailableAttempts(user);
+        List<MfaType> availableMfaTypes = sendOtpServiceCustom.getAvailableTypes(user);
 
         String sessionToken = sessionService.generateForgotPasswordToken(
                 user.getUserId(),
@@ -182,21 +183,5 @@ public class AuthServiceImpl implements AuthService {
                 .nextStep(AuthStep.COMPLETE)
                 .message("Password has been reset successfully")
                 .build();
-    }
-
-    private List<MfaType> getAvailableAttempts(User user){
-        List<MfaType> types = new ArrayList<>();
-        if (user.getEmail() !=  null && user.isEmailVerified()){
-            types.add(MfaType.EMAIL);
-        }
-        if (user.getPhoneNumber() != null && user.isPhoneVerified()){
-            types.add(MfaType.SMS);
-        }
-        if (types.isEmpty()){
-            log.error("User {} has MFA enabled but no verified contact methods!",
-                    user.getUsername());
-            throw new AuthException("No verified MFA methods available. Please contact support.");
-        }
-        return types;
     }
 }
